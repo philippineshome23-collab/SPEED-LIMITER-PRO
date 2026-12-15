@@ -592,7 +592,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         ) {
         item {
             Header(
-                running = runtime.stage == EngineStage.FORWARDING,
                 uploadRate = runtime.stats.uploadBytesPerSecond,
                 downloadRate = runtime.stats.downloadBytesPerSecond,
                 onPageChange = { page = it },
@@ -941,7 +940,6 @@ private fun BottomNavigationItem(
 
 @Composable
 private fun Header(
-    running: Boolean,
     uploadRate: Long,
     downloadRate: Long,
     onPageChange: (MonoLabsPage) -> Unit,
@@ -953,32 +951,16 @@ private fun Header(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(Color(0xFF12313A)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("M", color = Cyan, fontSize = 24.sp, fontWeight = FontWeight.Black)
-        }
+        Image(
+            painter = painterResource(R.drawable.monolabs_intro_character),
+            contentDescription = "Anime mascot pointing to MONOLABS",
+            modifier = Modifier.size(width = 64.dp, height = 64.dp),
+            contentScale = ContentScale.Fit,
+        )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text("MONOLABS", color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            Text("Speed Limiter", color = SecondaryText, fontSize = 12.sp)
-        }
-        Box(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(if (running) Color(0xFF15362C) else Color(0xFF303030))
-                .padding(horizontal = 11.dp, vertical = 8.dp),
-        ) {
-            Text(
-                if (running) "VPN ON" else "READY",
-                color = if (running) Color(0xFF51E0A2) else SecondaryText,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            Text("SPEED LIMITER PRO", color = SecondaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
         }
         Box {
             Row(
