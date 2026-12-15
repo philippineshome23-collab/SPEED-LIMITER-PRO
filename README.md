@@ -28,6 +28,13 @@ not increase mobile radio signal or guarantee faster data, and does not bypass c
 data-plan limits. DNS queries from selected apps may be handled by any configured resolver
 according to Android and the active network.
 
+The `Block Websites` menu keeps a local domain blocklist and custom explanatory text across screen
+navigation and app restarts. Entries are enforced only for apps selected on Home while the MONOLABS
+VPN is active; the list is hot-applied to an active session. The custom text appears in the Filters
+screen. The app does not intercept HTTPS certificates or replace a browser's encrypted-page error,
+so blocked websites show the browser's normal connection/DNS error. Encrypted DNS or encrypted
+client-hello features can hide domain information and may limit filtering for those connections.
+
 The Android VPN consent screen is shown before traffic is routed. Android displays its VPN key
 indicator automatically; apps cannot write custom text into the system status bar.
 

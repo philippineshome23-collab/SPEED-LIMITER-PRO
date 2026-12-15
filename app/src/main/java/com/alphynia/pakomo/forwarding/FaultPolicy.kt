@@ -229,6 +229,7 @@ class FaultRuntime(
     // Debug-only per-connection trace. The Android service passes a logger in debug builds; unit
     // tests and release leave it null so this class stays pure and zero-overhead.
     private val tracer: ((String) -> Unit)? = null,
+    blockedDomains: List<String> = emptyList(),
 ) : FaultPolicy {
 
     private val blackout = FaultMatcher.build(
@@ -250,8 +251,11 @@ class FaultRuntime(
     private val holdMs = config.fault(SpecialFaultType.RESPONSE_HOLD).holdMs.coerceAtLeast(0L)
     private val holdBypassBytesValue =
         config.fault(SpecialFaultType.RESPONSE_HOLD).holdBypassBytes.coerceAtLeast(0)
+    private val websiteBlockPolicy =
+        blockedDomains.takeIf { it.isNotEmpty() }?.let { DomainRoutingPolicy(it) }
 
-    private val anyActive = blackout.active || dnsFailure.active || reset.active || hold.active
+    private val anyActive = blackout.active || dnsFailure.active || reset.active || hold.active ||
+        websiteBlockPolicy != null
     override fun resolve(origin: ConnectionOrigin?): ConnectionFault {
         if (!anyActive) return NoConnectionFault
         val packages = if (scope == TargetScope.APPLICATIONS && origin != null) {
@@ -268,11 +272,13 @@ class FaultRuntime(
             blackout.usesDomainFilterFor(packages) ||
                 dnsFailure.usesDomainFilterFor(packages) ||
                 reset.usesDomainFilterFor(packages) ||
-                hold.usesDomainFilterFor(packages)
+                hold.usesDomainFilterFor(packages) ||
+                websiteBlockPolicy != null
         override val holdBypassBytes: Int = holdBypassBytesValue
         private val reported = HashSet<String>()
 
         override fun decideTcp(host: String, port: Int, phase: TcpDecisionPhase): TcpFault {
+            if (websiteBlockPolicy?.shouldShape(host, port) == true) return TcpFault.Reset
             tracer?.invoke(
                 "decideTcp $host:$port phase=$phase pkgs=$packages usesDomain=$usesDomainFilter " +
                     "blackout=${blackout.matchesConnection(packages, host, port)} " +
@@ -309,6 +315,9 @@ class FaultRuntime(
                     "reset=${reset.matchesConnection(packages, host, port)}",
             )
             if (port == DNS_PORT && dnsQueryName != null) {
+                if (websiteBlockPolicy?.matchesConfiguredDomain(dnsQueryName) == true) {
+                    return UdpFault.Dns(DnsFailureResult.NXDOMAIN)
+                }
                 // Network blackout deliberately leaves DNS alone. DNS failures own name-resolution
                 // semantics so immediate/silent blackout remains distinguishable at connection time.
                 if (dnsFailure.matchesName(packages, dnsQueryName)) {
@@ -321,6 +330,7 @@ class FaultRuntime(
                 }
                 return UdpFault.None
             }
+            if (websiteBlockPolicy?.shouldShape(host, port) == true) return UdpFault.Drop
             if (blackout.matchesConnection(packages, host, port)) {
                 report(SpecialFaultType.NETWORK_BLACKOUT, host, "udp-drop")
                 return UdpFault.Drop
@@ -358,6 +368,7 @@ class FaultRuntime(
     }
 
     private fun observeDns(packages: List<String>, message: ByteArray) {
+        websiteBlockPolicy?.observeDnsResponse(message)
         blackout.observeDnsResponse(packages, message)
         dnsFailure.observeDnsResponse(packages, message)
         reset.observeDnsResponse(packages, message)
