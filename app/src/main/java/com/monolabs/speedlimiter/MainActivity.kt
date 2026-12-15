@@ -589,7 +589,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     Text(
                         when (runtime.stage) {
                             EngineStage.FORWARDING ->
-                                "VPN active · speed limits and ad filtering are on"
+                                "VPN active · live rate shown above and in the ongoing notification"
                             EngineStage.STARTING -> "Connecting the local VPN tunnel…"
                             EngineStage.ERROR -> "VPN stopped. Check the message above and try again."
                             EngineStage.STOPPED -> "Your phone will show Android's VPN key indicator."
