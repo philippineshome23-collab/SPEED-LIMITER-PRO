@@ -447,26 +447,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 )
             }
             item {
-                Text(
-                    if (runtime.stage == EngineStage.FORWARDING) {
-                        "Edit a limit while the VPN is running; the new cap applies without stopping."
-                    } else {
-                        "Each selected app gets its own download and upload cap."
-                    },
-                    color = SecondaryText,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-            item {
-                Text(
-                    "IPv4 traffic is limited. IPv6 traffic is blocked to prevent an unmetered bypass.",
-                    color = SecondaryText,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-            item {
                 OutlinedTextField(
                     value = query,
                     onValueChange = {
@@ -491,15 +471,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     Text("${selectedPackages.size} selected", color = SecondaryText, fontSize = 12.sp)
                 }
             }
-            if (visibleApps.isEmpty()) {
-                item {
-                    Text(
-                        if (apps.isEmpty()) "Walang nakitang installed apps." else "Walang katugmang app.",
-                        color = SecondaryText,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
-            } else {
+            if (visibleApps.isNotEmpty()) {
                 items(visibleApps, key = InstalledApp::packageName) { app ->
                     AppRow(
                         app = app,
@@ -551,9 +523,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                             fontSize = 13.sp,
                         )
                     }
-                    if (pendingConfigId != null) {
-                        Text("Applying updated limits…", color = Cyan, fontSize = 12.sp)
-                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -585,22 +554,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.4.sp,
                         )
-                    }
-                    Text(
-                        when (runtime.stage) {
-                            EngineStage.FORWARDING ->
-                                "VPN active · live rate shown above and in the ongoing notification"
-                            EngineStage.STARTING -> "Connecting the local VPN tunnel…"
-                            EngineStage.ERROR -> "VPN stopped. Check the message above and try again."
-                            EngineStage.STOPPED -> "Your phone will show Android's VPN key indicator."
-                        },
-                        color = SecondaryText,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (exportMessage != null) {
-                        Text(exportMessage.orEmpty(), color = SecondaryText, fontSize = 12.sp)
                     }
                 }
             }
