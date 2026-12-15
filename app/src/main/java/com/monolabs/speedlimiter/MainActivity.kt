@@ -41,7 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -673,8 +672,18 @@ private fun Header(
             )
         }
         Box {
-            IconButton(onClick = { menuExpanded = true }) {
-                Text("⋮", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(if (menuExpanded) Color(0xFF17363C) else Card)
+                    .border(1.dp, if (menuExpanded) Cyan else Color(0xFF414141), RoundedCornerShape(15.dp))
+                    .clickable { menuExpanded = true }
+                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("MENU", color = if (menuExpanded) Cyan else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Spacer(Modifier.width(5.dp))
+                Text("⋮", color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp)
             }
             DropdownMenu(
                 expanded = menuExpanded,
@@ -940,61 +949,136 @@ private fun ConnectionLogsPage(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("CONNECTION LOGS", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text(
-            when (stage) {
-                EngineStage.STARTING -> "Reconnecting · $networkStatus"
-                EngineStage.FORWARDING -> "Connected · $networkStatus"
-                EngineStage.ERROR -> "Try again later. Refresh the connection to retry."
-                EngineStage.STOPPED -> networkStatus
-            },
-            color = when (stage) {
-                EngineStage.FORWARDING -> Color(0xFF59D6AA)
-                EngineStage.ERROR -> Color(0xFFFF7777)
-                else -> SecondaryText
-            },
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column {
+                Text("CONNECTION LOGS", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("VPN activity and connection events", color = SecondaryText, fontSize = 12.sp)
+            }
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(logStatusColor(stage).copy(alpha = 0.16f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(logStatusLabel(stage), color = logStatusColor(stage), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Card)
+                .border(1.dp, logStatusColor(stage).copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(13.dp)
+                    .clip(CircleShape)
+                    .background(logStatusColor(stage)),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    when (stage) {
+                        EngineStage.STARTING -> "Reconnecting to MONOLABS"
+                        EngineStage.FORWARDING -> "MONOLABS is connected"
+                        EngineStage.ERROR -> "Connection needs attention"
+                        EngineStage.STOPPED -> "MONOLABS is disconnected"
+                    },
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(networkStatus, color = SecondaryText, fontSize = 12.sp)
+            }
+        }
         Text(
             "Android controls the system VPN indicator; MONOLABS cannot hide it.",
             color = SecondaryText,
             fontSize = 11.sp,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LogActionButton("REFRESH", onRefresh, Modifier.weight(1f))
-            LogActionButton("CLEAR", onClear, Modifier.weight(1f))
-            LogActionButton("EXIT", onExit, Modifier.weight(1f))
+            LogActionButton("REFRESH", onRefresh, Modifier.weight(1f), Cyan)
+            LogActionButton("CLEAR", onClear, Modifier.weight(1f), Color(0xFFF2C811))
+            LogActionButton("EXIT", onExit, Modifier.weight(1f), Color(0xFFFF7777))
         }
         if (entries.isEmpty()) {
-            Text("No connection events yet.", color = SecondaryText, modifier = Modifier.padding(vertical = 12.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Card)
+                    .padding(vertical = 24.dp, horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("✓", color = Color(0xFF59D6AA), fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                Text("No connection events yet", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Your VPN activity will appear here.", color = SecondaryText, fontSize = 12.sp)
+            }
         } else {
             entries.forEach { entry ->
-                Text(
-                    entry,
-                    color = Color.White,
-                    fontSize = 12.sp,
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(15.dp))
                         .background(Card)
-                        .padding(12.dp),
-                )
+                        .padding(horizontal = 13.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(Cyan),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(entry, color = Color.White, fontSize = 12.sp, lineHeight = 17.sp)
+                }
             }
+        }
         }
     }
 }
 
 @Composable
-private fun LogActionButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun LogActionButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = Cyan,
+) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(Field)
+            .background(accent.copy(alpha = 0.13f))
+            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
     }
+}
+
+private fun logStatusLabel(stage: EngineStage): String = when (stage) {
+    EngineStage.STARTING -> "STARTING"
+    EngineStage.FORWARDING -> "CONNECTED"
+    EngineStage.ERROR -> "ERROR"
+    EngineStage.STOPPED -> "OFFLINE"
+}
+
+private fun logStatusColor(stage: EngineStage): Color = when (stage) {
+    EngineStage.STARTING -> Color(0xFFF2C811)
+    EngineStage.FORWARDING -> Color(0xFF59D6AA)
+    EngineStage.ERROR -> Color(0xFFFF7777)
+    EngineStage.STOPPED -> SecondaryText
 }
 
 @Composable
