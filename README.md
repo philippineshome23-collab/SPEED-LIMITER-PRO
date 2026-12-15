@@ -12,9 +12,10 @@ contains per-app traffic totals, a chart view, and CSV export. These usage repor
 attributed by MONOLABS during the current VPN session; they are not historical device-wide usage
 reports.
 
-The menu includes a live-throughput sampling tool, SIM/carrier and signal-strength details when
-you grant Android's phone/location permissions, and connection logs. The speed sample measures
-traffic already passing through the selected apps; it does not generate a test download. Android
+The menu includes a real network speed test that measures latency, download, and upload using
+short controlled network transfers. It works independently of the VPN mode on Wi-Fi or mobile
+data. SIM/carrier and signal-strength details use Android's phone/location data when available,
+with TelephonyManager and Wi-Fi RSSI fallbacks when the primary cell-info list is empty. Android
 does not expose a reliable cell-tower distance to this app, and Android controls its VPN status
 indicator and required foreground notification.
 

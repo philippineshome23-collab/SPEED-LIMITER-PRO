@@ -7,17 +7,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.telephony.TelephonyManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -62,9 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -82,8 +74,10 @@ import com.alphynia.pakomo.data.PakomoPreferences
 import com.alphynia.pakomo.forwarding.FlowLog
 import com.alphynia.pakomo.vpn.VpnServiceController
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.URL
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -164,7 +158,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     val connectionLogs = remember { mutableStateListOf<String>() }
     var networkStatus by remember { mutableStateOf(readNetworkStatus(context)) }
     var speedTestRunning by remember { mutableStateOf(false) }
-    var speedTestProgress by remember { mutableStateOf(0) }
+    var speedTestPhase by remember { mutableStateOf("READY") }
     var speedTestResult by remember { mutableStateOf<String?>(null) }
     var speedTestPingMs by remember { mutableStateOf<Long?>(null) }
     var speedTestDownload by remember { mutableStateOf<String?>(null) }
@@ -176,6 +170,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             PackageManager.PERMISSION_GRANTED &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
+    val hasSignalAccess = hasCellularPermissions || networkStatus.contains("Wi-Fi")
     val cellularPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { results ->
@@ -267,25 +262,21 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     LaunchedEffect(speedTestRunning) {
         if (!speedTestRunning) return@LaunchedEffect
-        if (runtime.stage != EngineStage.FORWARDING) {
-            speedTestResult = "Start the VPN first, then use a selected app during the 10-second measurement."
-            speedTestRunning = false
-            return@LaunchedEffect
-        }
+        speedTestPhase = "PING"
         speedTestPingMs = withContext(Dispatchers.IO) { measurePingMs() }
-        var downloadSum = 0L
-        var uploadSum = 0L
-        repeat(10) { second ->
-            delay(1_000)
-            val stats = VpnServiceController.runtime.value.stats
-            downloadSum += stats.downloadBytesPerSecond
-            uploadSum += stats.uploadBytesPerSecond
-            speedTestProgress = second + 1
+        speedTestPhase = "DOWNLOAD"
+        speedTestDownload = withContext(Dispatchers.IO) { measureDownloadMbps() }
+            ?.let(::formatMegabitsPerSecond)
+        speedTestPhase = "UPLOAD"
+        speedTestUpload = withContext(Dispatchers.IO) { measureUploadMbps() }
+            ?.let(::formatMegabitsPerSecond)
+        speedTestResult = if (speedTestDownload == null && speedTestUpload == null) {
+            "Network test failed. Check your Wi-Fi or mobile data connection."
+        } else {
+            null
         }
-        speedTestDownload = formatBitsPerSecond(downloadSum / 10)
-        speedTestUpload = formatBitsPerSecond(uploadSum / 10)
-        speedTestResult = "Average observed traffic over 10 seconds."
         speedTestRunning = false
+        speedTestPhase = if (speedTestResult == null) "DONE" else "FAILED"
     }
 
     fun startVpn() {
@@ -584,15 +575,14 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             }
             MonoLabsPage.SPEED_TEST -> item {
                 SpeedTestPage(
-                    running = runtime.stage == EngineStage.FORWARDING,
                     measuring = speedTestRunning,
-                    progress = speedTestProgress,
+                    phase = speedTestPhase,
                     result = speedTestResult,
                     pingMs = speedTestPingMs,
                     download = speedTestDownload,
                     upload = speedTestUpload,
                     onStart = {
-                        speedTestProgress = 0
+                        speedTestPhase = "STARTING"
                         speedTestResult = null
                         speedTestPingMs = null
                         speedTestDownload = null
@@ -605,7 +595,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 CellularStatusPage(
                     status = cellularStatus,
                     error = cellularError,
-                    permissionGranted = hasCellularPermissions,
+                    permissionGranted = hasSignalAccess,
                     onRequestPermission = {
                         cellularPermissionLauncher.launch(
                             arrayOf(
@@ -765,108 +755,57 @@ private fun Header(
 
 @Composable
 private fun SpeedTestPage(
-    running: Boolean,
     measuring: Boolean,
-    progress: Int,
+    phase: String,
     result: String?,
     pingMs: Long?,
     download: String?,
     upload: String?,
     onStart: () -> Unit,
 ) {
-    val transition = rememberInfiniteTransition(label = "speed-test-gauge")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1_400, easing = LinearEasing)),
-        label = "gauge-rotation",
-    )
-    val gaugeProgress = when {
-        measuring -> (progress / 10f).coerceIn(0.08f, 1f)
-        download != null || upload != null -> 1f
-        else -> 0.18f
-    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("SPEED TEST", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Ookla-style live test. Ping is measured first, then MONOLABS observes traffic from selected apps for 10 seconds.",
-            color = SecondaryText,
-            fontSize = 13.sp,
-        )
-        if (!running) {
-            Text("Start MONOLABS first, then open a selected app to generate traffic.", color = SecondaryText)
-        }
-        Box(
+        Text("NETWORK TEST", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(282.dp),
-            contentAlignment = Alignment.Center,
+                .clip(RoundedCornerShape(18.dp))
+                .background(Card)
+                .padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .padding(22.dp),
-            ) {
-                val stroke = Stroke(width = 22f, cap = StrokeCap.Round)
-                drawArc(
-                    color = Field,
-                    startAngle = -230f,
-                    sweepAngle = 280f,
-                    useCenter = false,
-                    style = stroke,
-                )
-                drawArc(
-                    color = if (measuring) Cyan else Color(0xFF39D98A),
-                    startAngle = -230f + if (measuring) rotation else 0f,
-                    sweepAngle = 280f * gaugeProgress,
-                    useCenter = false,
-                    style = stroke,
-                )
+            Column {
+                Text("LIVE MEASUREMENT", color = SecondaryText, fontSize = 10.sp, letterSpacing = 1.1.sp)
+                Text(if (measuring) phase else if (phase == "DONE") "COMPLETE" else "READY", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("PING", color = SecondaryText, fontSize = 12.sp, letterSpacing = 2.sp)
-                Text(
-                    pingMs?.let { "$it" } ?: "—",
-                    color = Color.White,
-                    fontSize = 48.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text("ms", color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                if (measuring) {
-                    Spacer(Modifier.height(4.dp))
-                    Text("TESTING", color = SecondaryText, fontSize = 10.sp, letterSpacing = 1.5.sp)
-                }
-            }
-        }
-        if (measuring) {
-            Text("Measuring traffic… $progress / 10 seconds", color = Color.White)
+            Text(if (measuring) "●" else "○", color = if (measuring) Cyan else SecondaryText, fontSize = 22.sp)
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SpeedResultCard("DOWNLOAD", download ?: "—", Cyan, Modifier.weight(1f))
-            SpeedResultCard("UPLOAD", upload ?: "—", Color(0xFF59D6AA), Modifier.weight(1f))
+            SpeedResultCard("PING", pingMs?.let { "$it ms" } ?: "—", Cyan, Modifier.weight(1f))
+            SpeedResultCard("DOWNLOAD", download ?: "—", Color(0xFF59D6AA), Modifier.weight(1f))
+            SpeedResultCard("UPLOAD", upload ?: "—", Color(0xFFF2C811), Modifier.weight(1f))
         }
         if (result != null) {
-            Text(result, color = SecondaryText, fontSize = 12.sp)
+            Text(result, color = Color(0xFFFF7777), fontSize = 12.sp)
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(if (running && !measuring) Cyan else Field)
-                .clickable(enabled = running && !measuring, onClick = onStart)
+                .clip(RoundedCornerShape(18.dp))
+                .background(if (!measuring) Cyan else Field)
+                .clickable(enabled = !measuring, onClick = onStart)
                 .padding(16.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (measuring) "TEST RUNNING" else "START SPEED TEST",
-                color = if (running && !measuring) Color.Black else SecondaryText,
+                if (measuring) "TESTING" else "START TEST",
+                color = if (!measuring) Color.Black else SecondaryText,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -1278,29 +1217,49 @@ private fun readNetworkStatus(context: Context): String {
 }
 
 private fun readCellularStatus(context: Context): CellularStatus {
-    val permissionGranted =
+    val cellularPermissionGranted =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
             PackageManager.PERMISSION_GRANTED &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
-    if (!permissionGranted) {
+    val connection = readNetworkStatus(context)
+    val wifiActive = connection.contains("Wi-Fi")
+    if (!cellularPermissionGranted && !wifiActive) {
         return CellularStatus(
             carrier = "Permission required",
             networkType = "Unavailable",
             signalDbm = null,
-            connection = readNetworkStatus(context),
+            connection = connection,
         )
     }
 
     return try {
-        val telephony = context.getSystemService(TelephonyManager::class.java)
-        val signal = telephony.allCellInfo
+        val telephony = if (cellularPermissionGranted) {
+            context.getSystemService(TelephonyManager::class.java)
+        } else {
+            null
+        }
+        val cellularSignal = telephony?.allCellInfo
             ?.mapNotNull { cell -> cell.cellSignalStrength.dbm.takeIf { it != Int.MAX_VALUE } }
             ?.maxOrNull()
-        val carrier = telephony.simOperatorName
-            .ifBlank { telephony.networkOperatorName.orEmpty() }
-            .ifBlank { "SIM name unavailable" }
-        val networkType = when (telephony.dataNetworkType) {
+        val fallbackCellularSignal = telephony?.signalStrength?.cellSignalStrengths
+            ?.mapNotNull { signal -> signal.dbm.takeIf { it != Int.MAX_VALUE } }
+            ?.maxOrNull()
+        val wifiSignal = if (wifiActive) {
+            context.applicationContext.getSystemService(WifiManager::class.java)
+                ?.connectionInfo
+                ?.rssi
+                ?.takeIf { it != Int.MAX_VALUE && it != -127 }
+        } else {
+            null
+        }
+        val signal = cellularSignal ?: fallbackCellularSignal ?: wifiSignal
+        val carrier = telephony?.simOperatorName.orEmpty()
+            .ifBlank { telephony?.networkOperatorName.orEmpty() }
+            .ifBlank { if (wifiActive) "Wi-Fi" else "SIM name unavailable" }
+        val networkType = if (wifiActive && (telephony == null || telephony.dataNetworkType == TelephonyManager.NETWORK_TYPE_UNKNOWN)) {
+            "Wi-Fi"
+        } else when (telephony?.dataNetworkType ?: TelephonyManager.NETWORK_TYPE_UNKNOWN) {
             TelephonyManager.NETWORK_TYPE_NR -> "5G NR"
             TelephonyManager.NETWORK_TYPE_LTE -> "4G LTE"
             TelephonyManager.NETWORK_TYPE_HSPAP,
@@ -1318,14 +1277,14 @@ private fun readCellularStatus(context: Context): CellularStatus {
             carrier = carrier,
             networkType = networkType,
             signalDbm = signal,
-            connection = readNetworkStatus(context),
+            connection = connection,
         )
     } catch (failure: SecurityException) {
         CellularStatus(
             carrier = "Unavailable",
             networkType = "Unavailable",
             signalDbm = null,
-            connection = readNetworkStatus(context),
+            connection = connection,
             error = "Android denied SIM or signal access. Check app permissions and try again.",
         )
     }
@@ -1561,6 +1520,60 @@ private fun formatBitsPerSecond(bytesPerSecond: Long): String {
         bitsPerSecond >= 1_000.0 ->
             String.format(Locale.US, "%.0f Kb/s", bitsPerSecond / 1_000.0)
         else -> String.format(Locale.US, "%.0f b/s", bitsPerSecond)
+    }
+}
+
+private fun formatMegabitsPerSecond(megabitsPerSecond: Double): String =
+    String.format(Locale.US, "%.2f Mb/s", megabitsPerSecond)
+
+private fun measureDownloadMbps(): Double? {
+    val connection = (URL("https://speed.cloudflare.com/__down?bytes=10000000").openConnection() as HttpURLConnection)
+    return try {
+        connection.connectTimeout = 5_000
+        connection.readTimeout = 2_000
+        connection.useCaches = false
+        connection.setRequestProperty("Cache-Control", "no-cache")
+        val startedAt = System.nanoTime()
+        var bytes = 0L
+        val buffer = ByteArray(32 * 1024)
+        connection.inputStream.use { input ->
+            while (System.nanoTime() - startedAt < 8_000_000_000L) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                bytes += count
+            }
+        }
+        val seconds = (System.nanoTime() - startedAt) / 1_000_000_000.0
+        (bytes * 8.0 / seconds / 1_000_000.0).takeIf { bytes > 0L && seconds > 0.0 }
+    } catch (_: IOException) {
+        null
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private fun measureUploadMbps(): Double? {
+    val payload = ByteArray(2_000_000)
+    val connection = (URL("https://speed.cloudflare.com/__up").openConnection() as HttpURLConnection)
+    return try {
+        connection.connectTimeout = 5_000
+        connection.readTimeout = 3_000
+        connection.doOutput = true
+        connection.requestMethod = "POST"
+        connection.useCaches = false
+        connection.setFixedLengthStreamingMode(payload.size)
+        val startedAt = System.nanoTime()
+        connection.outputStream.use { output ->
+            output.write(payload)
+            output.flush()
+        }
+        connection.responseCode
+        val seconds = (System.nanoTime() - startedAt) / 1_000_000_000.0
+        (payload.size * 8.0 / seconds / 1_000_000.0).takeIf { seconds > 0.0 }
+    } catch (_: IOException) {
+        null
+    } finally {
+        connection.disconnect()
     }
 }
 
