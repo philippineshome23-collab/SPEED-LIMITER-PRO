@@ -88,8 +88,6 @@ data class NetworkRule(
     val uploadLossPercent: Int = 0,
     val downloadLossPercent: Int = 0,
     val specialFaults: SpecialFaultConfig = SpecialFaultConfig(),
-    /** Active website filters applied independently from per-app bandwidth shaping. */
-    val blockedDomains: List<String> = emptyList(),
 ) {
     /** Localized name for the built-in presets; user rules keep their stored [name]. */
     fun displayName(language: AppLanguage): String = if (isSystem) {

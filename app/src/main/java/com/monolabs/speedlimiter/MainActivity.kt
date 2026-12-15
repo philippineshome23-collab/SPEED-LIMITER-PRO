@@ -79,7 +79,6 @@ import com.alphynia.pakomo.core.model.EngineStage
 import com.alphynia.pakomo.core.model.InstalledApp
 import com.alphynia.pakomo.core.model.NetworkRule
 import com.alphynia.pakomo.core.model.TargetScope
-import com.alphynia.pakomo.core.validation.DomainInputValidator
 import com.alphynia.pakomo.data.InstalledAppCatalog
 import com.alphynia.pakomo.data.PakomoPreferences
 import com.alphynia.pakomo.forwarding.FlowLog
@@ -118,7 +117,6 @@ private enum class MonoLabsPage {
     USAGE_CHART,
     SPEED_TEST,
     CELLULAR_STATUS,
-    FILTERS,
     LOGS,
 }
 
@@ -149,7 +147,6 @@ class MainActivity : ComponentActivity() {
 private fun MonoLabsScreen(activity: ComponentActivity) {
     val context = LocalContext.current
     val preferences = remember { PakomoPreferences(context) }
-    val websiteFilterPreferences = remember { WebsiteFilterPreferences(context) }
     val catalog = remember { InstalledAppCatalog(context) }
     val uiPreferences = remember {
         context.getSharedPreferences("monolabs_ui", Context.MODE_PRIVATE)
@@ -179,10 +176,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     }
     var error by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableStateOf(MonoLabsPage.HOME) }
-    var blockedWebsites by remember { mutableStateOf(websiteFilterPreferences.readWebsites()) }
-    var websiteInput by remember { mutableStateOf("") }
-    var blockedDescription by remember { mutableStateOf(websiteFilterPreferences.readDescription()) }
-    var filterMessage by remember { mutableStateOf<String?>(null) }
     var darkMode by remember { mutableStateOf(uiPreferences.getBoolean("dark_mode", true)) }
     var limitsDirty by remember { mutableStateOf(false) }
     var pendingConfigId by remember { mutableStateOf<Long?>(null) }
@@ -217,44 +210,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     val running = runtime.stage == EngineStage.FORWARDING ||
         runtime.stage == EngineStage.STARTING
-
-    fun addBlockedWebsite() {
-        val domain = DomainInputValidator.normalizeOrNull(websiteInput)
-        if (domain == null) {
-            filterMessage = "Enter a valid website domain, such as example.com."
-            return
-        }
-        if (blockedWebsites.any { it.domain == domain }) {
-            filterMessage = "$domain is already saved."
-            return
-        }
-        val updated = blockedWebsites + BlockedWebsite(domain, System.currentTimeMillis())
-        blockedWebsites = updated
-        websiteFilterPreferences.writeWebsites(updated)
-        websiteInput = ""
-        filterMessage = "Saved. It blocks traffic in selected apps while MONOLABS VPN is active."
-        if (running) limitsDirty = true
-    }
-
-    fun deleteBlockedWebsite(domain: String) {
-        val updated = blockedWebsites.filterNot { it.domain == domain }
-        blockedWebsites = updated
-        websiteFilterPreferences.writeWebsites(updated)
-        filterMessage = "$domain removed from the blocklist."
-        if (running) limitsDirty = true
-    }
-
-    fun saveBlockedDescription() {
-        val description = blockedDescription.trim()
-        if (description.isBlank() || description.length > 300) {
-            filterMessage = "Enter a description between 1 and 300 characters."
-            return
-        }
-        blockedDescription = description
-        websiteFilterPreferences.writeDescription(description)
-        filterMessage = "Description saved. It is shown here; browser HTTPS pages cannot be replaced."
-    }
-
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val usageRows = remember(usageTotals, appLabels) { summarizeAppTraffic(usageTotals, appLabels) }
     val usageTotalBytes = usageRows.sumOf(AppTrafficUsage::totalBytes)
@@ -300,14 +255,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         preferences.writeSelectedPackages(emptySet())
         limitPreferences.edit().clear().apply()
         uiPreferences.edit().clear().apply()
-        websiteFilterPreferences.clear()
         connectionLogs.clear()
         selectedPackages = emptySet()
         apps = apps.map { it.copy(isSelected = false) }
-        blockedWebsites = emptyList()
-        websiteInput = ""
-        blockedDescription = "This website is blocked by MONOLABS."
-        filterMessage = null
         download = "5"
         upload = "5"
         downloadUnit = "Mb/s"
@@ -400,7 +350,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             downloadKbps = downloadKbps,
             uploadKbps = uploadKbps,
             isSystem = false,
-            blockedDomains = blockedWebsites.map(BlockedWebsite::domain),
         )
         VpnServiceController.start(
             context = context,
@@ -413,7 +362,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         page = MonoLabsPage.LOGS
     }
 
-    LaunchedEffect(runtime.stage, download, upload, downloadUnit, uploadUnit, limitsDirty, blockedWebsites) {
+    LaunchedEffect(runtime.stage, download, upload, downloadUnit, uploadUnit, limitsDirty) {
         if (runtime.stage != EngineStage.FORWARDING || !limitsDirty) return@LaunchedEffect
         delay(300)
         val downloadKbps = speedLimitKbps(download, downloadUnit)
@@ -432,7 +381,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             downloadKbps = downloadKbps,
             uploadKbps = uploadKbps,
             isSystem = false,
-            blockedDomains = blockedWebsites.map(BlockedWebsite::domain),
         )
         pendingConfigId = VpnServiceController.update(
             context = context,
@@ -730,20 +678,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     },
                 )
             }
-            MonoLabsPage.FILTERS -> item {
-                WebsiteFiltersPage(
-                    blockedWebsites = blockedWebsites,
-                    description = blockedDescription,
-                    domainInput = websiteInput,
-                    message = filterMessage,
-                    vpnActive = runtime.stage == EngineStage.FORWARDING,
-                    onDomainInputChange = { websiteInput = it },
-                    onAddWebsite = ::addBlockedWebsite,
-                    onDeleteWebsite = ::deleteBlockedWebsite,
-                    onDescriptionChange = { blockedDescription = it },
-                    onSaveDescription = ::saveBlockedDescription,
-                )
-            }
             MonoLabsPage.LOGS -> item {
                 ConnectionLogsPage(
                     entries = connectionLogs,
@@ -853,13 +787,6 @@ private fun Header(
                     text = { Text("Cellular Status") },
                     onClick = {
                         onPageChange(MonoLabsPage.CELLULAR_STATUS)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Block Websites") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.FILTERS)
                         menuExpanded = false
                     },
                 )
@@ -1823,144 +1750,4 @@ private fun measurePingMs(): Long? {
         }
     }
     return samples.takeIf { it.isNotEmpty() }?.average()?.toLong()
-}
-
-
-@Composable
-private fun WebsiteFiltersPage(
-    blockedWebsites: List<BlockedWebsite>,
-    description: String,
-    domainInput: String,
-    message: String?,
-    vpnActive: Boolean,
-    onDomainInputChange: (String) -> Unit,
-    onAddWebsite: () -> Unit,
-    onDeleteWebsite: (String) -> Unit,
-    onDescriptionChange: (String) -> Unit,
-    onSaveDescription: () -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("FILTERS · BLOCK WEBSITES", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Save domains to block their traffic in apps selected on Home while MONOLABS VPN is active. Entries stay saved when you leave this screen or stop the VPN.",
-            color = SecondaryText,
-            fontSize = 12.sp,
-        )
-        OutlinedTextField(
-            value = domainInput,
-            onValueChange = onDomainInputChange,
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("Website or domain") },
-            placeholder = { Text("example.com") },
-            shape = RoundedCornerShape(18.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Cyan)
-                .clickable(onClick = onAddWebsite)
-                .padding(vertical = 13.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("ADD WEBSITE", color = OnAccent, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        }
-        Text("CUSTOM BLOCK DESCRIPTION", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        OutlinedTextField(
-            value = description,
-            onValueChange = onDescriptionChange,
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
-            maxLines = 4,
-            label = { Text("Description") },
-            shape = RoundedCornerShape(18.dp),
-        )
-        Text(
-            "The message is shown in this Filters screen. Android browsers cannot be given a custom page for HTTPS without intercepting encrypted traffic, so blocked sites show the browser's normal connection error.",
-            color = SecondaryText,
-            fontSize = 11.sp,
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Card)
-                .border(1.dp, Cyan, RoundedCornerShape(18.dp))
-                .clickable(onClick = onSaveDescription)
-                .padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("SAVE DESCRIPTION", color = Cyan, fontWeight = FontWeight.Bold)
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("SAVED WEBSITES", color = PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("${blockedWebsites.size}", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        }
-        if (blockedWebsites.isEmpty()) {
-            Text("No blocked websites saved yet.", color = SecondaryText, fontSize = 12.sp)
-        }
-        blockedWebsites.forEach { website ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Card)
-                    .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(18.dp))
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(website.domain, color = PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (vpnActive) "STATUS · BLOCKING IN SELECTED APPS" else "STATUS · SAVED; START VPN TO BLOCK",
-                        color = if (vpnActive) Color(0xFF51E0A2) else SecondaryText,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text("Added ${formatWebsiteAge(website.addedAtEpochMs)} ago", color = SecondaryText, fontSize = 11.sp)
-                    Text(description, color = SecondaryText, fontSize = 11.sp, maxLines = 2)
-                }
-                Spacer(Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF452727))
-                        .clickable { onDeleteWebsite(website.domain) }
-                        .padding(horizontal = 11.dp, vertical = 9.dp),
-                ) {
-                    Text("DELETE", color = Color(0xFFFF8888), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        if (message != null) Text(message, color = Cyan, fontSize = 12.sp)
-    }
-}
-
-private fun formatWebsiteAge(addedAtEpochMs: Long, nowEpochMs: Long = System.currentTimeMillis()): String {
-    val totalSeconds = ((nowEpochMs - addedAtEpochMs).coerceAtLeast(0L)) / 1_000L
-    val years = totalSeconds / (365L * 24 * 60 * 60)
-    val months = totalSeconds / (30L * 24 * 60 * 60)
-    val days = totalSeconds / (24L * 60 * 60)
-    val hours = totalSeconds / (60L * 60)
-    val minutes = totalSeconds / 60L
-    return when {
-        years >= 1 -> "$years yr${if (years == 1L) "" else "s"}"
-        months >= 1 -> "$months month${if (months == 1L) "" else "s"}"
-        days >= 1 -> "$days day${if (days == 1L) "" else "s"}"
-        hours >= 1 -> "$hours hr"
-        minutes >= 1 -> "$minutes min"
-        else -> "${totalSeconds.coerceAtLeast(0L)} s"
-    }
 }

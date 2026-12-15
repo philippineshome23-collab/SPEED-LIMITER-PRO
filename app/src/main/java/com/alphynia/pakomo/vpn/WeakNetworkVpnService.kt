@@ -628,9 +628,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
         rule: NetworkRule,
         connectionAttributor: AndroidConnectionAttributor?,
     ): FaultPolicy {
-        if (rule.specialFaults.all.none { it.enabled } && rule.blockedDomains.isEmpty()) {
-            return FaultPolicy.NONE
-        }
+        if (rule.specialFaults.all.none { it.enabled }) return FaultPolicy.NONE
         val selectedAppDomains = allowedPackages.distinct()
             .associateWith { domainsByPackage[it].orEmpty() }
         val reporter = FaultHitReporter(faultHitLogger::report)
@@ -642,7 +640,6 @@ class WeakNetworkVpnService : android.net.VpnService() {
             attributor = connectionAttributor,
             reporter = reporter,
             tracer = faultTracer,
-            blockedDomains = rule.blockedDomains,
         )
     }
 
