@@ -525,8 +525,8 @@ class WeakNetworkVpnService : android.net.VpnService() {
             .addAddress(SecurityPolicy.VALIDATION_TUN_ADDRESS, 32)
             .setMetered(false)
             .setUnderlyingNetworks(arrayOf(underlyingNetwork.network))
-        // Keep resolver settings hidden while offering AdGuard and Control D ad/tracker filters.
-        VPN_DNS_SERVERS.forEach(builder::addDnsServer)
+        // Configure the shared AdGuard and Control D filtering resolvers shown in the dashboard.
+        MonolabsDnsServers.VPN_DNS_SERVERS.forEach(builder::addDnsServer)
         if (applyAllowedApps) {
             val packages = allowedPackages
                 .distinct()
@@ -975,13 +975,6 @@ class WeakNetworkVpnService : android.net.VpnService() {
         private const val NOTIFICATION_ID = 4101
         private const val STATS_INTERVAL_MS = 1_000L
         private const val TAG = "PakomoVpn"
-        // Hidden ad/tracker-filtering endpoints only; avoid unfiltered or security-only fallbacks.
-        private val VPN_DNS_SERVERS = listOf(
-            "94.140.14.14", // AdGuard DNS default filtering resolver
-            "94.140.15.15", // AdGuard DNS default filtering resolver
-            "76.76.2.2",    // Control D Ads & Tracking profile
-            "76.76.10.2",   // Control D Ads & Tracking profile
-        )
     }
 }
 

@@ -25,11 +25,13 @@ and shows a latency-based bar rating. Choosing a row only highlights a test targ
 server selection and does not route traffic. The probes bind to a non-VPN underlying network. See
 [AWS's regional S3 endpoint list](https://docs.aws.amazon.com/general/latest/gr/s3.html).
 
-While MONOLABS VPN is active, selected apps use hidden IPv4 DNS endpoints for AdGuard's default
+While MONOLABS VPN is active, selected apps use IPv4 DNS endpoints for AdGuard's default
 ad/tracker filtering (`94.140.14.14`, `94.140.15.15`) and Control D's Ads & Tracking profile
-(`76.76.2.2`, `76.76.10.2`). The resolver settings are not shown in the app UI. Android may query
-either provider, so the providers' separate blocklists are not a guaranteed combined union. These
-are classic DNS endpoints, separate from Android's system-wide Private DNS setting. Apps that use
+(`76.76.2.2`, `76.76.10.2`). These shared resolver IPs are shown beneath each dashboard region; they
+are not region-specific, and the dashboard's direct latency probes bypass them. The app does not
+configure `1.1.1.1` as a MONOLABS VPN resolver. Android may query either provider, so the providers'
+separate blocklists are not a guaranteed combined union. These are classic DNS endpoints, separate
+from Android's system-wide Private DNS setting. Apps that use
 their own encrypted DNS (DoH/DoT) may bypass this filtering. Cloudflare Families and Quad9 provide
 malware/phishing and/or adult-content filtering, not general ad blocking; Mullvad's public DNS
 service was discontinued in November 2026, so none is used as an ad-filtering fallback. DNS

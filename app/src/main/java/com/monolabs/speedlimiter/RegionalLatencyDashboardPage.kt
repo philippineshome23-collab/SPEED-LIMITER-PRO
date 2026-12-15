@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alphynia.pakomo.vpn.MonolabsDnsServers
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,6 +51,7 @@ internal fun RegionalLatencyDashboardPage(
     val primaryText = if (darkMode) Color.White else Color(0xFF172126)
     val secondaryText = if (darkMode) Color(0xFFABB8BC) else Color(0xFF52636A)
     val accent = Color(0xFF00C4D8)
+    val vpnDnsSummary = MonolabsDnsServers.VPN_DNS_SERVERS.joinToString(" · ")
     val orderedTargets = remember(results) {
         if (results.values.none { it.latencyMs != null }) {
             REGIONAL_LATENCY_TARGETS
@@ -114,7 +116,7 @@ internal fun RegionalLatencyDashboardPage(
                 lineHeight = 17.sp,
             )
             Text(
-                "Tests use the phone's underlying Wi-Fi/mobile network directly and bypass the MONOLABS tunnel. Signal bars below rate measured latency, not cellular signal strength.",
+                "Tests use the phone's underlying Wi-Fi/mobile network and bypass the MONOLABS tunnel. Bars rate TCP latency to each row's TEST IP, not cellular signal. The MONOLABS DNS shown below is shared across regions and only applies when the VPN is active; these probes do not use it.",
                 color = secondaryText,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
@@ -196,6 +198,12 @@ internal fun RegionalLatencyDashboardPage(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(target.country, color = primaryText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             Text("${target.city} · AWS ${target.regionCode}", color = secondaryText, fontSize = 10.sp)
+                            Text(
+                                "MONOLABS DNS · $vpnDnsSummary",
+                                color = secondaryText,
+                                fontSize = 8.sp,
+                                lineHeight = 11.sp,
+                            )
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
