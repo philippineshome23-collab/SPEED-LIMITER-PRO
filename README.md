@@ -19,9 +19,9 @@ with TelephonyManager and Wi-Fi RSSI fallbacks when the primary cell-info list i
 does not expose a reliable cell-tower distance to this app, and Android controls its VPN status
 indicator and required foreground notification.
 
-The `Global Locations` page makes lightweight TCP latency checks to 34 public AWS regional S3
-endpoints and nine public Ookla test servers: Makati, Philippines, plus Guatemala, Argentina,
-Botswana, Ghana, Bolivia, Palestine, Saudi Arabia, and Pakistan. It resolves and displays each
+The `Global Locations` page makes lightweight TCP latency checks to 38 public AWS regional S3
+endpoints and 24 public Ookla/Leaseweb test servers: Makati, Philippines, plus locations across
+the Americas, Europe, Asia, Africa, and Oceania. It resolves and displays each
 tested IP at runtime and shows measured latency with blue (strongest), green, and red tiers. A new
 scan starts two seconds after the previous scan completes while the page is open; scans do not
 overlap. Choosing a row highlights a test target and labels
@@ -32,7 +32,18 @@ See
 [AWS's regional S3 endpoint list](https://docs.aws.amazon.com/general/latest/gr/s3.html) and
 [Ookla's server directory](https://bench.laset.com/servers.html).
 
-All 43 listed latency-test locations are available without ads or locks. The dashboard separates results into High-Speed Latency (under 150 ms), Slow Latency (150 ms and above), and Waiting for test when no measurement is available. Every location row shows its measured latency in milliseconds and signal bars derived from that latency. These are TCP latency indicators, not download-throughput readings or a faster VPN route. Location rows stay in stable catalog order when measurements refresh, and a small drawn failure mark appears for a probe with no response; the two-second scan can clear it if the next probe succeeds. Selecting a location highlights the test target and labels the active VPN notification; selection does not automatically advance to another location or route traffic through the endpoint. These are latency-test targets, not VPN exit servers.
+All 62 listed latency-test locations are available without ads or locks. The dashboard shows one flat
+location list and a Waiting-for-test state when no measurement is available. Every location row shows
+its measured latency in milliseconds and signal bars derived from that latency. These are TCP latency
+indicators, not download-throughput readings or a faster VPN route. Location rows stay in stable
+catalog order when measurements refresh, and a small drawn failure mark appears for a probe with no
+response; the two-second scan can clear it if the next probe succeeds. Selecting a location highlights
+the test target and labels the active VPN notification; selection does not automatically advance to
+another location or route traffic through the endpoint. These are latency-test targets, not VPN exit
+servers.
+
+On app launch, MONOLABS shows a short animated opening screen with the generated cyan-lit anime
+mascot, a sliding MONOLABS title, and a gentle fade into the home screen.
 
 While MONOLABS VPN is active, selected apps use the shared IPv4 AdGuard DNS resolver
 (`94.140.14.14`) across every server profile for AdGuard's default ad/tracker filtering. The resolver

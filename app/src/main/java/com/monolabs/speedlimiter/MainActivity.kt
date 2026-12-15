@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -62,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -70,6 +72,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -139,9 +143,84 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 Surface(color = Screen) {
-                    MonoLabsScreen(this)
+                    var splashVisible by remember { mutableStateOf(true) }
+                    LaunchedEffect(Unit) {
+                        delay(2_750)
+                        splashVisible = false
+                    }
+                    if (splashVisible) {
+                        MonoLabsSplashScreen()
+                    } else {
+                        MonoLabsScreen(this)
+                    }
                 }
-            }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonoLabsSplashScreen() {
+    val density = LocalDensity.current
+    var introVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        introVisible = true
+        delay(2_000)
+        introVisible = false
+    }
+    val logoAlpha by animateFloatAsState(
+        targetValue = if (introVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 700),
+        label = "monolabs-logo-alpha",
+    )
+    val logoScale by animateFloatAsState(
+        targetValue = if (introVisible) 1f else 0.72f,
+        animationSpec = tween(durationMillis = 900),
+        label = "monolabs-logo-scale",
+    )
+    val nameAlpha by animateFloatAsState(
+        targetValue = if (introVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 550),
+        label = "monolabs-name-alpha",
+    )
+    val nameOffset by animateDpAsState(
+        targetValue = if (introVisible) 0.dp else 26.dp,
+        animationSpec = tween(durationMillis = 650),
+        label = "monolabs-name-slide",
+    )
+    Box(
+        modifier = Modifier.fillMaxSize().background(Color(0xFF0B1115)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Image(
+                painter = painterResource(com.monolabs.speedlimiter.R.drawable.monolabs_anime_logo),
+                contentDescription = "MONOLABS logo",
+                modifier = Modifier.size(230.dp).graphicsLayer {
+                    alpha = logoAlpha
+                    scaleX = logoScale
+                    scaleY = logoScale
+                },
+                contentScale = ContentScale.Fit,
+            )
+            Text(
+                "MONOLABS",
+                color = Cyan,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 4.sp,
+                modifier = Modifier.graphicsLayer {
+                    alpha = nameAlpha
+                    translationY = with(density) { nameOffset.toPx() }
+                },
+            )
+            Text(
+                "SPEED LIMITER",
+                color = Color.White.copy(alpha = 0.62f * nameAlpha),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.4.sp,
+            )
         }
     }
 }

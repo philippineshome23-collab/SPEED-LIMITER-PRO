@@ -80,6 +80,21 @@ internal val REGIONAL_LATENCY_TARGETS = listOf(
     RegionalLatencyTarget("ps-ookla", "Palestine", "Ramallah", "🇵🇸", "OOKLA-1075", "speedtest2.coolnet.ps", port = 8080),
     RegionalLatencyTarget("sa-ookla", "Saudi Arabia", "Riyadh", "🇸🇦", "OOKLA-608", "speedtest.saudi.net.sa", port = 8080),
     RegionalLatencyTarget("pk-ookla", "Pakistan", "Multan", "🇵🇰", "OOKLA-1321", "multan-speedtest.cyber.net.pk", port = 8080),
+    RegionalLatencyTarget("nl-leaseweb", "Netherlands", "Amsterdam", "🇳🇱", "LEASEWEB-AMS", "speedtest.ams1.nl.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("us-leaseweb", "United States", "Washington", "🇺🇸", "LEASEWEB-WDC", "speedtest.wdc1.us.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("usny-leaseweb", "United States", "New York", "🇺🇸", "LEASEWEB-NYC", "speedtest.nyc1.us.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("usmi-leaseweb", "United States", "Miami", "🇺🇸", "LEASEWEB-MIA", "speedtest.mia1.us.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("usca-leaseweb", "United States", "San Francisco", "🇺🇸", "LEASEWEB-SFO", "speedtest.sfo12.us.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("usda-leaseweb", "United States", "Dallas", "🇺🇸", "LEASEWEB-DAL", "speedtest.dal13.us.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("de-leaseweb", "Germany", "Frankfurt", "🇩🇪", "LEASEWEB-FRA", "speedtest.fra1.de.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("uk-leaseweb", "United Kingdom", "London", "🇬🇧", "LEASEWEB-LON", "speedtest.lon1.uk.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("fr-leaseweb", "France", "Marseille", "🇫🇷", "LEASEWEB-MRS", "speedtest.mrs1.fr.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("pl-leaseweb", "Poland", "Warsaw", "🇵🇱", "LEASEWEB-WAW", "speedtest.waw1.pl.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("es-leaseweb", "Spain", "Madrid", "🇪🇸", "LEASEWEB-MAD", "speedtest.mad1.es.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("it-leaseweb", "Italy", "Milan", "🇮🇹", "LEASEWEB-MIL", "speedtest.mil1.it.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("in-leaseweb", "India", "Mumbai", "🇮🇳", "LEASEWEB-BOM", "speedtest.bom1.in.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("sg-leaseweb", "Singapore", "Singapore", "🇸🇬", "LEASEWEB-SIN", "speedtest.sin1.sg.leaseweb.net", port = 8080),
+    RegionalLatencyTarget("au-leaseweb", "Australia", "Sydney", "🇦🇺", "LEASEWEB-SYD", "speedtest.syd1.au.leaseweb.net", port = 8080),
 )
 
 /** Verified test endpoints; tiers unlock dashboard probes only and do not route VPN traffic. */
