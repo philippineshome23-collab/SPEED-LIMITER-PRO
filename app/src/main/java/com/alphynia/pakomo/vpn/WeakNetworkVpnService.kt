@@ -903,13 +903,25 @@ class WeakNetworkVpnService : android.net.VpnService() {
     }
 
     private fun updateRuntimeNotification() {
+        val network = notificationNetworkLabel()
         updateNotification(
-            notificationTitle(activeRuleName, activeScopeLabel),
+            "MONOLABS running · $network",
             trafficNotificationText(
                 latestUploadBytesPerSecond,
                 latestDownloadBytesPerSecond,
-            ),
+            ) + "  ·  ${notificationTitle(activeRuleName, activeScopeLabel)}",
         )
+    }
+
+    private fun notificationNetworkLabel(): String {
+        val network = activeUnderlyingNetwork.get()?.network ?: return "Network"
+        val capabilities = getSystemService(ConnectivityManager::class.java)
+            .getNetworkCapabilities(network)
+        return when {
+            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "Mobile data"
+            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Wi-Fi"
+            else -> "Network"
+        }
     }
 
     private fun notificationTitle(ruleName: String, scopeLabel: String?): String =

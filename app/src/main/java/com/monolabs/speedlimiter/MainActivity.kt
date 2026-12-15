@@ -13,7 +13,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -47,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,11 +93,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Screen = Color(0xFF101010)
-private val Card = Color(0xFF252525)
-private val Field = Color(0xFF303030)
+private object MonoLabsUi {
+    var darkMode by mutableStateOf(true)
+}
+
+private val Screen: Color
+    get() = if (MonoLabsUi.darkMode) Color(0xFF101010) else Color(0xFFF3F6F7)
+private val Card: Color
+    get() = if (MonoLabsUi.darkMode) Color(0xFF252525) else Color.White
+private val Field: Color
+    get() = if (MonoLabsUi.darkMode) Color(0xFF303030) else Color(0xFFE4EAEC)
 private val Cyan = Color(0xFF00C4D8)
-private val SecondaryText = Color(0xFFAAAAAA)
+private val SecondaryText: Color
+    get() = if (MonoLabsUi.darkMode) Color(0xFFAAAAAA) else Color(0xFF5F6B70)
+private val PrimaryText: Color
+    get() = if (MonoLabsUi.darkMode) Color.White else Color(0xFF172126)
+private val OnAccent = Color.Black
 
 private enum class MonoLabsPage {
     HOME,
@@ -132,6 +147,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     val context = LocalContext.current
     val preferences = remember { PakomoPreferences(context) }
     val catalog = remember { InstalledAppCatalog(context) }
+    val uiPreferences = remember {
+        context.getSharedPreferences("monolabs_ui", Context.MODE_PRIVATE)
+    }
     val runtime by VpnServiceController.runtime.collectAsState()
     val usageTotals by FlowLog.usage.collectAsState()
     val appliedConfigId by VpnServiceController.appliedConfigId.collectAsState()
@@ -157,6 +175,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     }
     var error by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableStateOf(MonoLabsPage.HOME) }
+    var darkMode by remember { mutableStateOf(uiPreferences.getBoolean("dark_mode", true)) }
     var limitsDirty by remember { mutableStateOf(false) }
     var pendingConfigId by remember { mutableStateOf<Long?>(null) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
@@ -170,6 +189,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var speedTestUpload by remember { mutableStateOf<String?>(null) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
     var cellularError by remember { mutableStateOf<String?>(null) }
+    SideEffect { MonoLabsUi.darkMode = darkMode }
     val hasCellularPermissions =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
             PackageManager.PERMISSION_GRANTED &&
@@ -227,6 +247,24 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         limitPreferences.edit().putString(key, value).apply()
         limitsDirty = true
         error = null
+    }
+
+    fun clearAppData() {
+        VpnServiceController.stop(context)
+        preferences.writeSelectedPackages(emptySet())
+        limitPreferences.edit().clear().apply()
+        uiPreferences.edit().clear().apply()
+        connectionLogs.clear()
+        selectedPackages = emptySet()
+        apps = apps.map { it.copy(isSelected = false) }
+        download = "5"
+        upload = "5"
+        downloadUnit = "Mb/s"
+        uploadUnit = "Mb/s"
+        darkMode = true
+        page = MonoLabsPage.HOME
+        error = null
+        exportMessage = null
     }
 
     LaunchedEffect(Unit) {
@@ -410,7 +448,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF15191C), Screen, Screen)
+                    listOf(if (MonoLabsUi.darkMode) Color(0xFF15191C) else Color(0xFFE9EFF1), Screen, Screen)
                 )
             ),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -427,6 +465,14 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 onPageChange = { page = it },
                 onExportCsv = { csvExporter.launch("monolabs-usage.csv") },
                 onRefresh = ::refreshConnection,
+                darkMode = darkMode,
+                onToggleDarkMode = {
+                    val enabled = !darkMode
+                    darkMode = enabled
+                    uiPreferences.edit().putBoolean("dark_mode", enabled).apply()
+                },
+                onClearAppData = ::clearAppData,
+                onClearLogs = { connectionLogs.clear() },
             )
         }
         when (page) {
@@ -477,7 +523,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Selected Apps", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Selected Apps", color = PrimaryText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text("${selectedPackages.size} selected", color = SecondaryText, fontSize = 12.sp)
                 }
             }
@@ -560,7 +606,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                                 EngineStage.ERROR -> "RETRY CONTROL"
                                 EngineStage.STOPPED -> "START CONTROL"
                             },
-                            color = if (running) Color.White else Color.Black,
+                            color = if (running) PrimaryText else OnAccent,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.4.sp,
                         )
@@ -576,6 +622,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     maxAppBytes = maxAppUsage,
                     exportMessage = exportMessage,
                     appsByPackage = apps.associateBy(InstalledApp::packageName),
+                    networkStatus = networkStatus,
                 )
             }
             MonoLabsPage.SPEED_TEST -> item {
@@ -636,6 +683,10 @@ private fun Header(
     onPageChange: (MonoLabsPage) -> Unit,
     onExportCsv: () -> Unit,
     onRefresh: () -> Unit,
+    darkMode: Boolean,
+    onToggleDarkMode: () -> Unit,
+    onClearAppData: () -> Unit,
+    onClearLogs: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -676,7 +727,7 @@ private fun Header(
                     .padding(horizontal = 11.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("MENU", color = if (menuExpanded) Cyan else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text("MENU", color = if (menuExpanded) Cyan else PrimaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Spacer(Modifier.width(5.dp))
                 Text("⋮", color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp)
             }
@@ -734,6 +785,27 @@ private fun Header(
                     },
                 )
                 DropdownMenuItem(
+                    text = { Text(if (darkMode) "Light Mode" else "Dark Mode") },
+                    onClick = {
+                        onToggleDarkMode()
+                        menuExpanded = false
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Clear Logs") },
+                    onClick = {
+                        onClearLogs()
+                        menuExpanded = false
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Clear App Data") },
+                    onClick = {
+                        onClearAppData()
+                        menuExpanded = false
+                    },
+                )
+                DropdownMenuItem(
                     text = { Text("Refresh Connection") },
                     onClick = {
                         onRefresh()
@@ -785,6 +857,15 @@ private fun SpeedTestPage(
             animationSpec = tween(durationMillis = 650),
             label = "speed-ring-progress",
         )
+        val rotationTransition = rememberInfiniteTransition(label = "speed-ring-rotation")
+        val highlightRotation by rotationTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1150),
+            ),
+            label = "speed-ring-highlight",
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -811,6 +892,15 @@ private fun SpeedTestPage(
                     useCenter = false,
                     style = ring,
                 )
+                if (measuring) {
+                    drawArc(
+                        color = Color.White.copy(alpha = 0.9f),
+                        startAngle = highlightRotation - 90f,
+                        sweepAngle = 34f,
+                        useCenter = false,
+                        style = Stroke(width = 7f, cap = StrokeCap.Round),
+                    )
+                }
             }
         }
         Row(
@@ -960,7 +1050,7 @@ private fun ConnectionLogsPage(
                         EngineStage.ERROR -> "Connection needs attention"
                         EngineStage.STOPPED -> "MONOLABS is disconnected"
                     },
-                    color = Color.White,
+                    color = PrimaryText,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -1070,9 +1160,10 @@ private fun UsagePage(
         usageRows: List<AppTrafficUsage>,
         totalBytes: Long,
         maxAppBytes: Long,
-        exportMessage: String?,
-        appsByPackage: Map<String, InstalledApp>,
-    ) {
+    exportMessage: String?,
+    appsByPackage: Map<String, InstalledApp>,
+    networkStatus: String,
+) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1093,15 +1184,27 @@ private fun UsagePage(
             ) {
                 Column {
                     Text("RECORDED SESSION", color = SecondaryText, fontSize = 10.sp, letterSpacing = 1.sp)
-                    Text(formatBytes(totalBytes), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(formatBytes(totalBytes), color = PrimaryText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("APPS", color = SecondaryText, fontSize = 10.sp, letterSpacing = 1.sp)
-                    Text("${usageRows.size}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("${usageRows.size}", color = PrimaryText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 }
             }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Field)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("ACTIVE CONNECTION", color = SecondaryText, fontSize = 10.sp, letterSpacing = 1.sp)
+                Text(networkStatus, color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
             Text(
-                "Counts app-attributed traffic recorded by MONOLABS since this VPN session started. It does not include earlier phone-wide usage.",
+                "Counts app-attributed traffic recorded by MONOLABS since this VPN session started. The connection label above is the current source; historical rows are not retroactively split by Wi-Fi or mobile data.",
                 color = SecondaryText,
                 fontSize = 11.sp,
             )
@@ -1165,7 +1268,7 @@ private fun UsageAppRow(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     usage.appLabel,
-                    color = Color.White,
+                    color = PrimaryText,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
