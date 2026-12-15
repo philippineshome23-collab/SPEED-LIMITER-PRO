@@ -29,7 +29,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.alphynia.pakomo.vpn.MonolabsDnsServers
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -56,7 +55,6 @@ internal fun RegionalLatencyDashboardPage(
     val primaryText = if (darkMode) Color.White else Color(0xFF172126)
     val secondaryText = if (darkMode) Color(0xFFABB8BC) else Color(0xFF52636A)
     val accent = Color(0xFF00C4D8)
-    val vpnDnsSummary = MonolabsDnsServers.VPN_DNS_SERVERS.joinToString(" · ")
     val orderedTargets = remember(results) {
         if (results.values.none { it.latencyMs != null }) {
             REGIONAL_LATENCY_TARGETS
@@ -150,7 +148,6 @@ internal fun RegionalLatencyDashboardPage(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(target.country, color = primaryText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text("${target.city} · Cloudflare-compatible latency probe", color = secondaryText, fontSize = 10.sp)
-                    Text("MONOLABS DNS · $vpnDnsSummary", color = secondaryText, fontSize = 8.sp, lineHeight = 11.sp)
                     Text("TEST IP · ${result?.ipAddress ?: if (isRefreshing) "Resolving…" else "Unavailable"}", color = secondaryText, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (selected) Text("SELECTED TEST TARGET · DOES NOT CHANGE VPN", color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                 }
