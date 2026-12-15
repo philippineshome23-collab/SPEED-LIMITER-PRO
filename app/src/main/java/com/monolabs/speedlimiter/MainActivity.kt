@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.telephony.TelephonyManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -419,6 +420,17 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         }
     }
 
+    val notificationPermission = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            val permissionIntent = VpnService.prepare(context)
+            if (permissionIntent == null) startVpn() else vpnConsent.launch(permissionIntent)
+        } else {
+            error = "Payagan ang MONOLABS notifications sa Android Settings para makita ang VPN status at live traffic rates."
+        }
+    }
+
     fun refreshConnection() {
         networkStatus = readNetworkStatus(context)
         when (runtime.stage) {
@@ -588,6 +600,14 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                             .clickable {
                                 if (running) {
                                     VpnServiceController.stop(context)
+                                } else if (
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
                                     val permissionIntent = VpnService.prepare(context)
                                     if (permissionIntent == null) {

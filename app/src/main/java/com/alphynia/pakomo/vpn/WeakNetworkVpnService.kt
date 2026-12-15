@@ -525,9 +525,8 @@ class WeakNetworkVpnService : android.net.VpnService() {
             .addAddress(SecurityPolicy.VALIDATION_TUN_ADDRESS, 32)
             .setMetered(false)
             .setUnderlyingNetworks(arrayOf(underlyingNetwork.network))
-        // Prefer AdGuard for filtering while also exposing Google Public DNS as a fallback.
-        // VpnService.Builder accepts resolver IPs rather than hostnames, so dns.google.com is
-        // represented by Google's documented IPv4 resolvers below.
+        // Keep public resolvers available to tunneled apps without exposing DNS settings in the UI.
+        // AdGuard provides filtering; Google and Cloudflare are additional public resolvers.
         VPN_DNS_SERVERS.forEach(builder::addDnsServer)
         if (applyAllowedApps) {
             val packages = allowedPackages
@@ -982,6 +981,8 @@ class WeakNetworkVpnService : android.net.VpnService() {
             "94.140.15.15", // AdGuard DNS
             "8.8.8.8",      // Google Public DNS (dns.google.com)
             "8.8.4.4",      // Google Public DNS (dns.google.com)
+            "1.1.1.1",      // Cloudflare Public DNS
+            "1.0.0.1",      // Cloudflare Public DNS
         )
     }
 }

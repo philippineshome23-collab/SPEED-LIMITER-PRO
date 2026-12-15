@@ -20,11 +20,13 @@ does not expose a reliable cell-tower distance to this app, and Android controls
 indicator and required foreground notification.
 
 While the VPN is active, selected apps use AdGuard public DNS automatically for domain-based ad and
-tracker filtering, with Google Public DNS (`dns.google.com`, `8.8.8.8` / `8.8.4.4`) also advertised
-as fallback resolvers. This is separate from Android's system-wide Private DNS setting. DNS filtering
-cannot remove every ad (especially ads served from the same domains as app content), may affect app
-connectivity, and does not bypass carrier billing or data-plan limits. DNS queries from selected
-apps may be handled by either configured resolver according to Android and the active network.
+tracker filtering. Google Public DNS (`8.8.8.8` / `8.8.4.4`) and Cloudflare Public DNS
+(`1.1.1.1` / `1.0.0.1`) are also configured as public resolvers. These settings are kept internal
+and are separate from Android's system-wide Private DNS setting. DNS filtering cannot remove every
+ad (especially ads served from the same domains as app content), may affect app connectivity, does
+not increase mobile radio signal or guarantee faster data, and does not bypass carrier billing or
+data-plan limits. DNS queries from selected apps may be handled by any configured resolver
+according to Android and the active network.
 
 The Android VPN consent screen is shown before traffic is routed. Android displays its VPN key
 indicator automatically; apps cannot write custom text into the system status bar.
