@@ -29,9 +29,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 internal fun RegionalLatencyDashboardPage(
@@ -53,10 +50,10 @@ internal fun RegionalLatencyDashboardPage(
     // Keep location rows in a stable order across refreshes so the selected location never jumps.
     val orderedTargets = targets
     val targetGroups = listOf(
-        "HIGH SPEED · LOW LATENCY" to orderedTargets.filter {
+        "HIGH-SPEED LATENCY" to orderedTargets.filter {
             results[it.id]?.latencyMs?.let { latency -> latency < HIGH_SPEED_LATENCY_THRESHOLD_MS } == true
         },
-        "SLOW CONNECTION" to orderedTargets.filter {
+        "SLOW LATENCY" to orderedTargets.filter {
             results[it.id]?.latencyMs?.let { latency -> latency >= HIGH_SPEED_LATENCY_THRESHOLD_MS } == true
         },
         "WAITING FOR TEST" to orderedTargets.filter { results[it.id]?.latencyMs == null },
@@ -84,13 +81,6 @@ internal fun RegionalLatencyDashboardPage(
             ) {
                 Text("REFRESH", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-        }
-        if (lastUpdatedAtMs != null) {
-            Text(
-                "Updated ${SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(lastUpdatedAtMs))}",
-                color = secondaryText,
-                fontSize = 10.sp,
-            )
         }
         targetGroups.forEach { (groupLabel, groupTargets) ->
             if (groupTargets.isNotEmpty()) {
@@ -217,7 +207,7 @@ private fun LatencyGroupHeader(
     secondaryText: Color,
 ) {
     val subtitle = when {
-        label.startsWith("HIGH") -> "LATENCY UNDER ${HIGH_SPEED_LATENCY_THRESHOLD_MS} ms"
+        label.startsWith("HIGH") -> "LOW LATENCY · UNDER ${HIGH_SPEED_LATENCY_THRESHOLD_MS} ms"
         label.startsWith("SLOW") -> "${HIGH_SPEED_LATENCY_THRESHOLD_MS} ms OR HIGHER"
         else -> "NO MEASUREMENT YET"
     }
