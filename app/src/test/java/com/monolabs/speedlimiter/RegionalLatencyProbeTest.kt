@@ -58,6 +58,11 @@ class RegionalLatencyProbeTest {
     }
 
     @Test
+    fun dashboardWaitsTwoSecondsBetweenCompletedRefreshes() {
+        assertEquals(2_000L, REGIONAL_LATENCY_AUTO_REFRESH_MS)
+    }
+
+    @Test
     fun dashboardCatalogContainsThirtyFourAwsRegionsPhilippinesAndEightNewOoklaLocations() {
         assertEquals(43, REGIONAL_LATENCY_TARGETS.size)
         assertEquals(43, REGIONAL_LATENCY_TARGETS.map { it.regionCode }.toSet().size)

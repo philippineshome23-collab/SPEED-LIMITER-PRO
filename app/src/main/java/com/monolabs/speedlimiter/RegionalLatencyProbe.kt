@@ -86,6 +86,7 @@ internal val REWARDED_LATENCY_TARGET_IDS =
     BONUS_LATENCY_TARGET_IDS + VIP_LATENCY_TARGET_IDS + PRO_LATENCY_TARGET_IDS
 internal const val BONUS_TARGET_ACCESS_DURATION_MS = 10_740_000L
 internal const val REWARDED_AD_COOLDOWN_MS = 20_000L
+internal const val REGIONAL_LATENCY_AUTO_REFRESH_MS = 2_000L
 
 internal fun bonusAccessSecondsRemaining(expiresAtMs: Long, nowMs: Long): Long =
     if (expiresAtMs <= nowMs) 0L else (expiresAtMs - nowMs + 999L) / 1_000L

@@ -22,8 +22,9 @@ indicator and required foreground notification.
 The `Global Locations` page makes lightweight TCP latency checks to 34 public AWS regional S3
 endpoints and nine public Ookla test servers: Makati, Philippines, plus Guatemala, Argentina,
 Botswana, Ghana, Bolivia, Palestine, Saudi Arabia, and Pakistan. It resolves and displays each
-tested IP at runtime and shows measured latency with blue (strongest), green, and red tiers. Results
-refresh every 30 seconds while the page is open. Choosing a row highlights a test target and labels
+tested IP at runtime and shows measured latency with blue (strongest), green, and red tiers. A new
+scan starts two seconds after the previous scan completes while the page is open; scans do not
+overlap. Choosing a row highlights a test target and labels
 the active VPN notification with that location; it does not route traffic through the test endpoint
 or boost cellular signal. These are public test endpoints, not MONOLABS VPN servers. The probes bind
 to a non-VPN underlying network. Twenty targets are ad-gated: four bonus, eight VIP, and eight PRO.

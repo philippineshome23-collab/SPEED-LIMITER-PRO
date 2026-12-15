@@ -303,31 +303,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         error = null
     }
 
-    fun clearAppData() {
-        VpnServiceController.stop(context)
-        preferences.writeSelectedPackages(emptySet())
-        limitPreferences.edit().clear().apply()
-        uiPreferences.edit().clear().apply()
-        rewardPreferences.edit().clear().apply()
-        bonusTargetsExpireAtMs = 0L
-        bonusTimeLeftSeconds = 0L
-        rewardedAdsCompleted = 0
-        adCooldownUntilMs = 0L
-        adCooldownLeftSeconds = 0L
-        selectedLatencyTargetId = "sg"
-        connectionLogs.clear()
-        selectedPackages = emptySet()
-        apps = apps.map { it.copy(isSelected = false) }
-        download = "5"
-        upload = "5"
-        downloadUnit = "Mb/s"
-        uploadUnit = "Mb/s"
-        darkMode = true
-        page = MonoLabsPage.HOME
-        error = null
-        exportMessage = null
-    }
-
     fun loadRewardedAd() {
         if (unlimitedProAccess || rewardedAd != null || rewardedAdLoading) return
         rewardedAdLoading = true
@@ -646,22 +621,17 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         }
     }
 
-    LaunchedEffect(page, regionalLatencyRefreshToken, bonusTargetsUnlocked) {
-        if (page != MonoLabsPage.REGIONAL_LATENCY_DASHBOARD) return@LaunchedEffect
-        regionalLatencyRefreshing = true
-        try {
-            regionalLatencyResults = measureRegionalLatencies(context, availableRegionalTargets)
-            regionalLatencyLastUpdatedMs = System.currentTimeMillis()
-        } finally {
-            regionalLatencyRefreshing = false
-        }
-    }
-
-    LaunchedEffect(page) {
+    LaunchedEffect(page, regionalLatencyRefreshToken, availableRegionalTargets) {
         if (page != MonoLabsPage.REGIONAL_LATENCY_DASHBOARD) return@LaunchedEffect
         while (true) {
-            delay(30_000)
-            regionalLatencyRefreshToken += 1
+            regionalLatencyRefreshing = true
+            try {
+                regionalLatencyResults = measureRegionalLatencies(context, availableRegionalTargets)
+                regionalLatencyLastUpdatedMs = System.currentTimeMillis()
+            } finally {
+                regionalLatencyRefreshing = false
+            }
+            delay(REGIONAL_LATENCY_AUTO_REFRESH_MS)
         }
     }
 
@@ -704,7 +674,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     darkMode = enabled
                     uiPreferences.edit().putBoolean("dark_mode", enabled).apply()
                 },
-                onClearAppData = ::clearAppData,
                 onClearLogs = { connectionLogs.clear() },
             )
         }
@@ -1161,7 +1130,6 @@ private fun Header(
     onRefresh: () -> Unit,
     darkMode: Boolean,
     onToggleDarkMode: () -> Unit,
-    onClearAppData: () -> Unit,
     onClearLogs: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1278,13 +1246,6 @@ private fun Header(
                     text = { Text("Clear Logs") },
                     onClick = {
                         onClearLogs()
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Clear App Data") },
-                    onClick = {
-                        onClearAppData()
                         menuExpanded = false
                     },
                 )

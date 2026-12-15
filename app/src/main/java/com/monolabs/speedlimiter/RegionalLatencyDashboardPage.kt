@@ -87,6 +87,7 @@ internal fun RegionalLatencyDashboardPage(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("${unlockedTargets.size} LOCATIONS", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("AUTO REFRESH · 2s BETWEEN SCANS", color = secondaryText, fontSize = 9.sp)
             }
             Box(
                 modifier = Modifier
