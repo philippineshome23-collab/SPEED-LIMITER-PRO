@@ -19,6 +19,12 @@ with TelephonyManager and Wi-Fi RSSI fallbacks when the primary cell-info list i
 does not expose a reliable cell-tower distance to this app, and Android controls its VPN status
 indicator and required foreground notification.
 
+The `Private Fast Connection` page is a latency dashboard only. It makes lightweight TCP port 443
+connect checks to public region-specific AWS service endpoints, resolves and displays the tested IP,
+and shows a latency-based bar rating. Choosing a row only highlights a test target; it is not a VPN
+server selection and does not route traffic. The probes bind to a non-VPN underlying network. See
+[AWS's regional S3 endpoint list](https://docs.aws.amazon.com/general/latest/gr/s3.html).
+
 While MONOLABS VPN is active, selected apps use hidden IPv4 DNS endpoints for AdGuard's default
 ad/tracker filtering (`94.140.14.14`, `94.140.15.15`) and Control D's Ads & Tracking profile
 (`76.76.2.2`, `76.76.10.2`). The resolver settings are not shown in the app UI. Android may query

@@ -117,6 +117,7 @@ private enum class MonoLabsPage {
     USAGE_CHART,
     SPEED_TEST,
     CELLULAR_STATUS,
+    REGIONAL_LATENCY_DASHBOARD,
     LOGS,
 }
 
@@ -188,6 +189,12 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var speedTestPingMs by remember { mutableStateOf<Long?>(null) }
     var speedTestDownload by remember { mutableStateOf<String?>(null) }
     var speedTestUpload by remember { mutableStateOf<String?>(null) }
+    var regionalLatencyResults by remember { mutableStateOf(emptyMap<String, RegionalLatencyResult>()) }
+    var regionalLatencyRefreshing by remember { mutableStateOf(false) }
+    var regionalLatencyLastUpdatedMs by remember { mutableStateOf<Long?>(null) }
+    var regionalLatencyRefreshToken by remember { mutableStateOf(0) }
+    var selectedLatencyTargetId by remember { mutableStateOf("sg") }
+    var showAllLatencyTargets by remember { mutableStateOf(false) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
     var cellularError by remember { mutableStateOf<String?>(null) }
     SideEffect { MonoLabsUi.darkMode = darkMode }
@@ -447,6 +454,25 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         }
     }
 
+    LaunchedEffect(page, regionalLatencyRefreshToken) {
+        if (page != MonoLabsPage.REGIONAL_LATENCY_DASHBOARD) return@LaunchedEffect
+        regionalLatencyRefreshing = true
+        try {
+            regionalLatencyResults = measureRegionalLatencies(context)
+            regionalLatencyLastUpdatedMs = System.currentTimeMillis()
+        } finally {
+            regionalLatencyRefreshing = false
+        }
+    }
+
+    LaunchedEffect(page) {
+        if (page != MonoLabsPage.REGIONAL_LATENCY_DASHBOARD) return@LaunchedEffect
+        while (true) {
+            delay(30_000)
+            regionalLatencyRefreshToken += 1
+        }
+    }
+
     val filteredApps = remember(apps, query) {
         if (query.isBlank()) apps else apps.filter {
             it.label.contains(query.trim(), ignoreCase = true)
@@ -678,6 +704,19 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     },
                 )
             }
+            MonoLabsPage.REGIONAL_LATENCY_DASHBOARD -> item {
+                RegionalLatencyDashboardPage(
+                    results = regionalLatencyResults,
+                    isRefreshing = regionalLatencyRefreshing,
+                    lastUpdatedAtMs = regionalLatencyLastUpdatedMs,
+                    selectedTargetId = selectedLatencyTargetId,
+                    showAllTargets = showAllLatencyTargets,
+                    darkMode = darkMode,
+                    onRefresh = { regionalLatencyRefreshToken += 1 },
+                    onToggleShowAll = { showAllLatencyTargets = !showAllLatencyTargets },
+                    onSelectTarget = { selectedLatencyTargetId = it },
+                )
+            }
             MonoLabsPage.LOGS -> item {
                 ConnectionLogsPage(
                     entries = connectionLogs,
@@ -759,6 +798,13 @@ private fun Header(
                     text = { Text("MONOLABS Home") },
                     onClick = {
                         onPageChange(MonoLabsPage.HOME)
+                        menuExpanded = false
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Private Fast Connection · Test Only") },
+                    onClick = {
+                        onPageChange(MonoLabsPage.REGIONAL_LATENCY_DASHBOARD)
                         menuExpanded = false
                     },
                 )
