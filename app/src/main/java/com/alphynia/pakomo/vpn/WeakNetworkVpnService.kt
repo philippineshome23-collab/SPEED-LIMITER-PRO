@@ -525,8 +525,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
             .addAddress(SecurityPolicy.VALIDATION_TUN_ADDRESS, 32)
             .setMetered(false)
             .setUnderlyingNetworks(arrayOf(underlyingNetwork.network))
-        // Keep public resolvers available to tunneled apps without exposing DNS settings in the UI.
-        // AdGuard provides filtering; Google and Cloudflare are additional public resolvers.
+        // Use only AdGuard's public ad/tracker-filtering resolvers for tunneled app DNS.
         VPN_DNS_SERVERS.forEach(builder::addDnsServer)
         if (applyAllowedApps) {
             val packages = allowedPackages
@@ -979,13 +978,11 @@ class WeakNetworkVpnService : android.net.VpnService() {
         private const val NOTIFICATION_ID = 4101
         private const val STATS_INTERVAL_MS = 1_000L
         private const val TAG = "PakomoVpn"
+        // Keep only AdGuard's default filtering resolvers in the VPN: no Google/Cloudflare
+        // fallback that could answer a query without AdGuard's ad and tracker filters.
         private val VPN_DNS_SERVERS = listOf(
-            "94.140.14.14", // AdGuard DNS
-            "94.140.15.15", // AdGuard DNS
-            "8.8.8.8",      // Google Public DNS (dns.google.com)
-            "8.8.4.4",      // Google Public DNS (dns.google.com)
-            "1.1.1.1",      // Cloudflare Public DNS
-            "1.0.0.1",      // Cloudflare Public DNS
+            "94.140.14.14", // AdGuard DNS default filtering resolver
+            "94.140.15.15", // AdGuard DNS default filtering resolver
         )
     }
 }
