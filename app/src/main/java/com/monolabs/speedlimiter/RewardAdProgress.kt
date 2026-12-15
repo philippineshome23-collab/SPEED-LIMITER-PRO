@@ -7,6 +7,11 @@ internal data class RewardAdTierProgress(
     val bonusUnlocked: Boolean,
 )
 
+internal const val PERMANENT_PRO_REWARD_COUNT = 30
+
+internal fun rewardAccessIsUnlimited(totalCompleted: Int): Boolean =
+    totalCompleted >= PERMANENT_PRO_REWARD_COUNT
+
 /** 5 ads unlock bonus targets, 10 additional unlock VIP, and 15 additional unlock PRO. */
 internal fun rewardAdTierProgress(totalCompleted: Int): RewardAdTierProgress {
     val count = totalCompleted.coerceAtLeast(0)

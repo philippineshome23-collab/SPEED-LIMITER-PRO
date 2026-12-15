@@ -247,7 +247,8 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     val running = runtime.stage == EngineStage.FORWARDING ||
         runtime.stage == EngineStage.STARTING
-    val bonusTargetsUnlocked = bonusTimeLeftSeconds > 0L
+    val unlimitedProAccess = rewardAccessIsUnlimited(rewardedAdsCompleted)
+    val bonusTargetsUnlocked = bonusTimeLeftSeconds > 0L || unlimitedProAccess
     val bonusTargetsAvailable = bonusTargetsUnlocked && rewardedAdsCompleted >= 5
     val vipTargetsUnlocked = bonusTargetsUnlocked && rewardedAdsCompleted >= 15
     val proTargetsUnlocked = bonusTargetsUnlocked && rewardedAdsCompleted >= 30
@@ -328,7 +329,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     }
 
     fun loadRewardedAd() {
-        if (rewardedAd != null || rewardedAdLoading) return
+        if (unlimitedProAccess || rewardedAd != null || rewardedAdLoading) return
         rewardedAdLoading = true
         RewardedAd.load(
             activity,
@@ -376,6 +377,13 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 else "${progress.label} ${progress.completed}/${progress.required}",
             )
             if (rewardedAdsCompleted < 5) return@show
+            if (rewardAccessIsUnlimited(rewardedAdsCompleted)) {
+                bonusTargetsExpireAtMs = 0L
+                bonusTimeLeftSeconds = 0L
+                rewardPreferences.edit().remove("bonus_targets_expire_at_ms").apply()
+                addLog("PRO 15/15 · UNLIMITED ACCESS")
+                return@show
+            }
             val now = System.currentTimeMillis()
             val newExpiry = maxOf(now, bonusTargetsExpireAtMs) + BONUS_TARGET_ACCESS_DURATION_MS
             rewardPreferences.edit().putLong("bonus_targets_expire_at_ms", newExpiry).apply()
@@ -395,7 +403,13 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         loadRewardedAd()
     }
 
-    LaunchedEffect(bonusTargetsExpireAtMs) {
+    LaunchedEffect(bonusTargetsExpireAtMs, rewardedAdsCompleted) {
+        if (rewardAccessIsUnlimited(rewardedAdsCompleted)) {
+            bonusTimeLeftSeconds = 0L
+            rewardPreferences.edit().remove("bonus_targets_expire_at_ms").apply()
+            if (bonusTargetsExpireAtMs != 0L) bonusTargetsExpireAtMs = 0L
+            return@LaunchedEffect
+        }
         if (bonusTargetsExpireAtMs <= 0L) {
             bonusTimeLeftSeconds = 0L
             return@LaunchedEffect
@@ -723,11 +737,12 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             }
             item {
                 RewardedUnlockCard(
-                    secondsLeft = bonusTimeLeftSeconds,
-                    tier = rewardProgress.label,
-                    tierCompleted = rewardProgress.completed,
-                    tierRequired = rewardProgress.required,
-                    cooldownSeconds = adCooldownLeftSeconds,
+                secondsLeft = bonusTimeLeftSeconds,
+                tier = rewardProgress.label,
+                tierCompleted = rewardProgress.completed,
+                tierRequired = rewardProgress.required,
+                unlimited = unlimitedProAccess,
+                cooldownSeconds = adCooldownLeftSeconds,
                     adReady = rewardedAd != null,
                     adLoading = rewardedAdLoading,
                     onClick = {
@@ -988,12 +1003,13 @@ private fun RewardedUnlockCard(
     tier: String,
     tierCompleted: Int,
     tierRequired: Int,
+    unlimited: Boolean,
     cooldownSeconds: Long,
     adReady: Boolean,
     adLoading: Boolean,
     onClick: () -> Unit,
 ) {
-    val active = secondsLeft > 0L
+    val active = secondsLeft > 0L && !unlimited
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1011,7 +1027,15 @@ private fun RewardedUnlockCard(
             fontWeight = FontWeight.Black,
             letterSpacing = 0.8.sp,
         )
-        if (active) {
+        if (unlimited) {
+            Text(
+                "UNLIMITED",
+                color = PrimaryText,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.2.sp,
+            )
+        } else if (active) {
             Text(
                 formatRewardAccessTime(secondsLeft),
                 color = PrimaryText,
@@ -1026,7 +1050,12 @@ private fun RewardedUnlockCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(tier, color = PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("$tierCompleted/$tierRequired", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Black)
+            Column(horizontalAlignment = Alignment.End) {
+                Text("$tierCompleted/$tierRequired", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                if (unlimited) {
+                    Text("UNLIMITED", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                }
+            }
         }
         Box(
             modifier = Modifier
@@ -1037,12 +1066,13 @@ private fun RewardedUnlockCard(
                     if (adLoading || cooldownSeconds > 0L) Brush.verticalGradient(listOf(Color(0xFF364247), Color(0xFF364247)))
                     else Brush.verticalGradient(listOf(Color(0xFF62F2FF), Color(0xFF00A9BC)))
                 )
-                .clickable(enabled = !adLoading && cooldownSeconds <= 0L, onClick = onClick)
+                .clickable(enabled = !unlimited && !adLoading && cooldownSeconds <= 0L, onClick = onClick)
                 .padding(vertical = 13.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 when {
+                    unlimited -> "UNLIMITED ACCESS"
                     adLoading -> "LOADING VIDEO…"
                     cooldownSeconds > 0L -> "NEXT AD IN ${cooldownSeconds}s"
                     active && adReady -> "WATCH AD"

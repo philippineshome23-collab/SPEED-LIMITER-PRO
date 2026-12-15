@@ -198,10 +198,12 @@ internal fun RegionalLatencyDashboardPage(
             secondaryText = secondaryText,
         )
         if (showProTargets || PRO_LATENCY_TARGET_IDS.any { it !in unlockedTargetIds }) {
+            val unlockedProCount = PRO_LATENCY_TARGET_IDS.count { it in unlockedTargetIds }
             TierTotalCard(
                 label = "PRO SERVER",
-                unlocked = PRO_LATENCY_TARGET_IDS.count { it in unlockedTargetIds },
+                unlocked = unlockedProCount,
                 total = PRO_LATENCY_TARGET_IDS.size,
+                unlimited = unlockedProCount == PRO_LATENCY_TARGET_IDS.size,
                 color = Color(0xFFFFD166),
                 cardColor = cardColor,
                 textColor = primaryText,
@@ -236,6 +238,7 @@ private fun TierTotalCard(
     label: String,
     unlocked: Int,
     total: Int,
+    unlimited: Boolean = false,
     color: Color,
     cardColor: Color,
     textColor: Color,
@@ -252,7 +255,12 @@ private fun TierTotalCard(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = textColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text("$unlocked / $total", color = if (unlocked == total) color else secondaryText, fontSize = 13.sp, fontWeight = FontWeight.Black)
+        Text(
+            if (unlimited) "$unlocked / $total · UNLIMITED" else "$unlocked / $total",
+            color = if (unlocked == total) color else secondaryText,
+            fontSize = if (unlimited) 11.sp else 13.sp,
+            fontWeight = FontWeight.Black,
+        )
     }
 }
 

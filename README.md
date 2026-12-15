@@ -33,12 +33,13 @@ See
 
 The Home page includes an AdMob rewarded-ad test flow. Five earned SDK reward callbacks unlock four
 bonus latency-test targets for 2 hours 59 minutes. Ten additional rewards unlock eight VIP targets,
-and fifteen more unlock eight PRO targets, while the access window remains active. Each earned ad
-extends the window by 2 hours 59 minutes. The dashboard lists locked locations without probing or
-inventing their IP/latency; VIP and PRO counters show unlocked/total targets. A 20-second cooldown
-after each closed ad reduces repeated taps. Expiry is stored locally, the countdown includes days
-when applicable and survives app restarts, and ad-gated targets disappear from active results when
-time runs out. These are latency-test locations, not VPN exit servers or faster VPN routes. This
+and fifteen more unlock eight PRO targets. Each earned ad extends temporary access by 2 hours 59
+minutes; the Home countdown updates once per second, uses days rather than year labels for long
+windows, and survives app restarts. After all 15 PRO rewards (30 total) are completed, all tiers stay
+unlocked permanently: the timer and expiry are removed and the Home card and PRO total show
+UNLIMITED. The dashboard lists locked locations without probing or inventing their IP/latency; VIP
+and PRO counters show unlocked/total targets. A 20-second cooldown after each closed ad reduces
+repeated taps. These are latency-test locations, not VPN exit servers or faster VPN routes. This
 checkout uses Google's official test App ID and rewarded-ad unit, which never generate production ad
 revenue. Replace both with IDs from the publisher's AdMob account and complete relevant
 consent/privacy setup before a production release. Ad duration is supplied by AdMob and is not
