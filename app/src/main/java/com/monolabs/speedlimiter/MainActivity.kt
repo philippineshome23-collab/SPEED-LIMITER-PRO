@@ -481,7 +481,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     val visibleApps = if (query.isBlank() && !showAllApps) filteredApps.take(5) else filteredApps
     val speedEditingEnabled = runtime.stage != EngineStage.STARTING
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(
@@ -489,12 +489,15 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     listOf(if (MonoLabsUi.darkMode) Color(0xFF15191C) else Color(0xFFE9EFF1), Screen, Screen)
                 )
             ),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            horizontal = 20.dp,
-            vertical = 16.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = 20.dp,
+                vertical = 16.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         item {
             Header(
                 running = runtime.stage == EngineStage.FORWARDING,
@@ -730,7 +733,73 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 )
             }
         }
-        item { Spacer(Modifier.height(8.dp)) }
+            item { Spacer(Modifier.height(8.dp)) }
+        }
+        MainBottomNavigationBar(
+            currentPage = page,
+            onNavigate = { page = it },
+        )
+    }
+}
+
+@Composable
+private fun MainBottomNavigationBar(
+    currentPage: MonoLabsPage,
+    onNavigate: (MonoLabsPage) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xFF182226))
+            .border(1.dp, Color(0xFF34464B), RoundedCornerShape(20.dp))
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BottomNavigationItem(
+            modifier = Modifier.weight(1f),
+            icon = "⌂",
+            label = "HOME",
+            selected = currentPage == MonoLabsPage.HOME,
+            onClick = { onNavigate(MonoLabsPage.HOME) },
+        )
+        BottomNavigationItem(
+            modifier = Modifier.weight(1f),
+            icon = "◎",
+            label = "SERVER DASHBOARD",
+            selected = currentPage == MonoLabsPage.REGIONAL_LATENCY_DASHBOARD,
+            onClick = { onNavigate(MonoLabsPage.REGIONAL_LATENCY_DASHBOARD) },
+        )
+    }
+}
+
+@Composable
+private fun BottomNavigationItem(
+    modifier: Modifier,
+    icon: String,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(15.dp))
+            .background(if (selected) Color(0xFF12353B) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        Text(icon, color = if (selected) Cyan else SecondaryText, fontSize = 19.sp, lineHeight = 20.sp)
+        Text(
+            label,
+            color = if (selected) Cyan else SecondaryText,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.4.sp,
+        )
     }
 }
 

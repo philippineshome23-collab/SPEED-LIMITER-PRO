@@ -116,7 +116,7 @@ internal fun RegionalLatencyDashboardPage(
                 lineHeight = 17.sp,
             )
             Text(
-                "Tests use the phone's underlying Wi-Fi/mobile network and bypass the MONOLABS tunnel. Bars rate TCP latency to each row's TEST IP, not cellular signal. The MONOLABS DNS shown below is shared across regions and only applies when the VPN is active; these probes do not use it.",
+                "Tests use the phone's underlying Wi-Fi/mobile network and bypass the MONOLABS tunnel. Bars rate TCP latency to each row's TEST IP, not cellular signal; Home speed limits do not change these results or boost radio signal. The MONOLABS DNS shown below is shared across regions and only applies when the VPN is active; these probes do not use it.",
                 color = secondaryText,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
