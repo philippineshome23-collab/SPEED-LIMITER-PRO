@@ -44,8 +44,10 @@ the test target and labels the active VPN notification; selection does not autom
 another location or route traffic through the endpoint. These are latency-test targets, not VPN exit
 servers.
 
-On app launch, MONOLABS shows a short animated opening screen with the generated cyan-lit anime
-mascot, a sliding MONOLABS title, and a gentle fade into the home screen.
+On app launch, MONOLABS shows a dark branded onboarding screen with the cyan-lit anime mascot,
+animated MONOLABS title and three blue loading dots. The mascot points toward a styled feature
+card describing the free server trial, faster servers, and no payment. Tapping `CONTINUE` opens
+the home screen; the intro does not leave the launch screen automatically.
 
 While MONOLABS VPN is active, selected apps use the shared IPv4 AdGuard DNS resolver
 (`94.140.14.14`) across every server profile for AdGuard's default ad/tracker filtering. The resolver

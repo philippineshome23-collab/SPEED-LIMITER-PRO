@@ -19,6 +19,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -145,12 +146,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 Surface(color = Screen) {
                     var splashVisible by remember { mutableStateOf(true) }
-                    LaunchedEffect(Unit) {
-                        delay(2_750)
-                        splashVisible = false
-                    }
                     if (splashVisible) {
-                        MonoLabsSplashScreen()
+                        MonoLabsIntroScreen(onContinue = { splashVisible = false })
                     } else {
                         MonoLabsScreen(this)
                     }
@@ -161,47 +158,35 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MonoLabsSplashScreen() {
+private fun MonoLabsIntroScreen(onContinue: () -> Unit) {
     val density = LocalDensity.current
-    var introVisible by remember { mutableStateOf(false) }
+    var contentVisible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        introVisible = true
-        delay(2_000)
-        introVisible = false
+        delay(1_300)
+        contentVisible = true
     }
-    val logoAlpha by animateFloatAsState(
-        targetValue = if (introVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = 700),
-        label = "monolabs-logo-alpha",
+    val transition = rememberInfiniteTransition(label = "intro-loading-dots")
+    val dotPulse by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "intro-dot-pulse",
     )
-    val logoScale by animateFloatAsState(
-        targetValue = if (introVisible) 1f else 0.72f,
-        animationSpec = tween(durationMillis = 900),
-        label = "monolabs-logo-scale",
-    )
-    val nameAlpha by animateFloatAsState(
-        targetValue = if (introVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = 550),
-        label = "monolabs-name-alpha",
-    )
-    val nameOffset by animateDpAsState(
-        targetValue = if (introVisible) 0.dp else 26.dp,
-        animationSpec = tween(durationMillis = 650),
-        label = "monolabs-name-slide",
-    )
+    val contentAlpha by animateFloatAsState(if (contentVisible) 1f else 0f, tween(650), label = "intro-content-alpha")
+    val contentOffset by animateDpAsState(if (contentVisible) 0.dp else 34.dp, tween(700), label = "intro-content-slide")
     Box(
         modifier = Modifier.fillMaxSize().background(Color(0xFF0B1115)),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             Image(
-                painter = painterResource(R.drawable.monolabs_anime_logo),
+                painter = painterResource(R.drawable.monolabs_intro_character),
                 contentDescription = "MONOLABS logo",
-                modifier = Modifier.size(230.dp).graphicsLayer {
-                    alpha = logoAlpha
-                    scaleX = logoScale
-                    scaleY = logoScale
-                },
+                modifier = Modifier.size(width = 210.dp, height = 285.dp),
                 contentScale = ContentScale.Fit,
             )
             Text(
@@ -210,18 +195,44 @@ private fun MonoLabsSplashScreen() {
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 4.sp,
-                modifier = Modifier.graphicsLayer {
-                    alpha = nameAlpha
-                    translationY = with(density) { nameOffset.toPx() }
-                },
             )
             Text(
-                "SPEED LIMITER",
-                color = Color.White.copy(alpha = 0.62f * nameAlpha),
+                "SPEED LIMITER PRO",
+                color = Color.White.copy(alpha = 0.68f),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.4.sp,
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                repeat(3) { index ->
+                    val alpha = (dotPulse - index * 0.18f).coerceIn(0.25f, 1f)
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(Cyan.copy(alpha = alpha)))
+                }
+            }
+            Column(
+                modifier = Modifier.graphicsLayer {
+                    alpha = contentAlpha
+                    translationY = with(density) { contentOffset.toPx() }
+                },
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFF101E2D)).border(1.dp, Cyan.copy(alpha = 0.62f), RoundedCornerShape(22.dp)).padding(17.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("FREE ALL-SERVER SPEED LIMITER PRO", color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Black, lineHeight = 20.sp)
+                    Text("POWERED BY MONOLABS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                    Text("FREE FASTER SERVERS · NO PAYMENT", color = Color(0xFF9FDFFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("TRIAL ACCESS — JUST FOR YOU", color = Color.White.copy(alpha = 0.82f), fontSize = 10.sp)
+                }
+                Box(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Cyan).clickable(enabled = contentVisible, onClick = onContinue).padding(vertical = 15.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("CONTINUE", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+                }
+            }
         }
     }
 }
