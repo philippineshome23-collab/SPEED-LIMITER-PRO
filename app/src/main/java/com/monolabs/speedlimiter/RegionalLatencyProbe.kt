@@ -19,6 +19,7 @@ internal data class RegionalLatencyTarget(
     val flag: String,
     val regionCode: String,
     val hostname: String,
+    val port: Int = HTTPS_PORT,
 )
 
 internal data class RegionalLatencyResult(
@@ -27,30 +28,81 @@ internal data class RegionalLatencyResult(
 )
 
 /**
- * Public regional service endpoints used only for a TCP-connect latency check. These are not VPN
- * nodes, and selecting one never changes where app traffic is routed.
+ * Public AWS S3 endpoints and public Ookla test endpoints used for TCP latency checks. These are
+ * not VPN nodes, and selecting one never changes where app traffic is routed.
+ * Endpoint IPs are resolved at runtime because addresses can change and vary by network.
  */
 internal val REGIONAL_LATENCY_TARGETS = listOf(
-    RegionalLatencyTarget("sg", "Singapore", "Singapore", "🇸🇬", "ap-southeast-1", "s3.ap-southeast-1.amazonaws.com"),
-    RegionalLatencyTarget("uk", "United Kingdom", "London", "🇬🇧", "eu-west-2", "s3.eu-west-2.amazonaws.com"),
     RegionalLatencyTarget("us", "United States", "N. Virginia", "🇺🇸", "us-east-1", "s3.us-east-1.amazonaws.com"),
-    RegionalLatencyTarget("de", "Germany", "Frankfurt", "🇩🇪", "eu-central-1", "s3.eu-central-1.amazonaws.com"),
-    RegionalLatencyTarget("jp", "Japan", "Tokyo", "🇯🇵", "ap-northeast-1", "s3.ap-northeast-1.amazonaws.com"),
-    RegionalLatencyTarget("au", "Australia", "Sydney", "🇦🇺", "ap-southeast-2", "s3.ap-southeast-2.amazonaws.com"),
+    RegionalLatencyTarget("ph", "Philippines", "Makati", "🇵🇭", "PH-Makati", "speedtest.globe.com.ph.prod.hosts.ooklaserver.net", port = 8080),
+    RegionalLatencyTarget("us2", "United States", "Ohio", "🇺🇸", "us-east-2", "s3.us-east-2.amazonaws.com"),
+    RegionalLatencyTarget("usca", "United States", "N. California", "🇺🇸", "us-west-1", "s3.us-west-1.amazonaws.com"),
+    RegionalLatencyTarget("usw", "United States", "Oregon", "🇺🇸", "us-west-2", "s3.us-west-2.amazonaws.com"),
+    RegionalLatencyTarget("za", "South Africa", "Cape Town", "🇿🇦", "af-south-1", "s3.af-south-1.amazonaws.com"),
+    RegionalLatencyTarget("hk", "Hong Kong", "Hong Kong", "🇭🇰", "ap-east-1", "s3.ap-east-1.amazonaws.com"),
+    RegionalLatencyTarget("inh", "India", "Hyderabad", "🇮🇳", "ap-south-2", "s3.ap-south-2.amazonaws.com"),
+    RegionalLatencyTarget("id", "Indonesia", "Jakarta", "🇮🇩", "ap-southeast-3", "s3.ap-southeast-3.amazonaws.com"),
+    RegionalLatencyTarget("my", "Malaysia", "Malaysia", "🇲🇾", "ap-southeast-5", "s3.ap-southeast-5.amazonaws.com"),
+    RegionalLatencyTarget("aum", "Australia", "Melbourne", "🇦🇺", "ap-southeast-4", "s3.ap-southeast-4.amazonaws.com"),
     RegionalLatencyTarget("in", "India", "Mumbai", "🇮🇳", "ap-south-1", "s3.ap-south-1.amazonaws.com"),
+    RegionalLatencyTarget("nz", "New Zealand", "New Zealand", "🇳🇿", "ap-southeast-6", "s3.ap-southeast-6.amazonaws.com"),
+    RegionalLatencyTarget("jp2", "Japan", "Osaka", "🇯🇵", "ap-northeast-3", "s3.ap-northeast-3.amazonaws.com"),
+    RegionalLatencyTarget("kr", "South Korea", "Seoul", "🇰🇷", "ap-northeast-2", "s3.ap-northeast-2.amazonaws.com"),
+    RegionalLatencyTarget("sg", "Singapore", "Singapore", "🇸🇬", "ap-southeast-1", "s3.ap-southeast-1.amazonaws.com"),
+    RegionalLatencyTarget("au", "Australia", "Sydney", "🇦🇺", "ap-southeast-2", "s3.ap-southeast-2.amazonaws.com"),
+    RegionalLatencyTarget("tw", "Taiwan", "Taipei", "🇹🇼", "ap-east-2", "s3.ap-east-2.amazonaws.com"),
+    RegionalLatencyTarget("th", "Thailand", "Thailand", "🇹🇭", "ap-southeast-7", "s3.ap-southeast-7.amazonaws.com"),
+    RegionalLatencyTarget("jp", "Japan", "Tokyo", "🇯🇵", "ap-northeast-1", "s3.ap-northeast-1.amazonaws.com"),
+    RegionalLatencyTarget("ca", "Canada", "Central", "🇨🇦", "ca-central-1", "s3.ca-central-1.amazonaws.com"),
+    RegionalLatencyTarget("caw", "Canada", "Calgary", "🇨🇦", "ca-west-1", "s3.ca-west-1.amazonaws.com"),
+    RegionalLatencyTarget("de", "Germany", "Frankfurt", "🇩🇪", "eu-central-1", "s3.eu-central-1.amazonaws.com"),
+    RegionalLatencyTarget("ie", "Ireland", "Dublin", "🇮🇪", "eu-west-1", "s3.eu-west-1.amazonaws.com"),
+    RegionalLatencyTarget("uk", "United Kingdom", "London", "🇬🇧", "eu-west-2", "s3.eu-west-2.amazonaws.com"),
+    RegionalLatencyTarget("it", "Italy", "Milan", "🇮🇹", "eu-south-1", "s3.eu-south-1.amazonaws.com"),
     RegionalLatencyTarget("fr", "France", "Paris", "🇫🇷", "eu-west-3", "s3.eu-west-3.amazonaws.com"),
+    RegionalLatencyTarget("es", "Spain", "Spain", "🇪🇸", "eu-south-2", "s3.eu-south-2.amazonaws.com"),
+    RegionalLatencyTarget("se", "Sweden", "Stockholm", "🇸🇪", "eu-north-1", "s3.eu-north-1.amazonaws.com"),
+    RegionalLatencyTarget("ch", "Switzerland", "Zurich", "🇨🇭", "eu-central-2", "s3.eu-central-2.amazonaws.com"),
+    RegionalLatencyTarget("il", "Israel", "Tel Aviv", "🇮🇱", "il-central-1", "s3.il-central-1.amazonaws.com"),
+    RegionalLatencyTarget("mx", "Mexico", "Central", "🇲🇽", "mx-central-1", "s3.mx-central-1.amazonaws.com"),
+    RegionalLatencyTarget("bh", "Bahrain", "Manama", "🇧🇭", "me-south-1", "s3.me-south-1.amazonaws.com"),
+    RegionalLatencyTarget("ae", "United Arab Emirates", "UAE", "🇦🇪", "me-central-1", "s3.me-central-1.amazonaws.com"),
+    RegionalLatencyTarget("br", "Brazil", "São Paulo", "🇧🇷", "sa-east-1", "s3.sa-east-1.amazonaws.com"),
+    RegionalLatencyTarget("gt-ookla", "Guatemala", "Guatemala", "🇬🇹", "OOKLA-252", "speedtest1.tigo.net.gt", port = 8080),
+    RegionalLatencyTarget("ar-ookla", "Argentina", "San Carlos de Bariloche", "🇦🇷", "OOKLA-787", "speedtest.gc-group.com.ar", port = 8080),
+    RegionalLatencyTarget("bw-ookla", "Botswana", "Gaborone", "🇧🇼", "OOKLA-944", "speedtest.co.bw", port = 8080),
+    RegionalLatencyTarget("gh-ookla", "Ghana", "Accra", "🇬🇭", "OOKLA-1160", "speedtest.vodafone.com.gh", port = 8080),
+    RegionalLatencyTarget("bo-ookla", "Bolivia", "La Paz", "🇧🇴", "OOKLA-1053", "speedtest.nuevatel.com", port = 8080),
+    RegionalLatencyTarget("ps-ookla", "Palestine", "Ramallah", "🇵🇸", "OOKLA-1075", "speedtest2.coolnet.ps", port = 8080),
+    RegionalLatencyTarget("sa-ookla", "Saudi Arabia", "Riyadh", "🇸🇦", "OOKLA-608", "speedtest.saudi.net.sa", port = 8080),
+    RegionalLatencyTarget("pk-ookla", "Pakistan", "Multan", "🇵🇰", "OOKLA-1321", "multan-speedtest.cyber.net.pk", port = 8080),
 )
 
-/** Four bars <80ms, three <150ms, two <250ms, and one red bar for higher or failed probes. */
+/** Verified test endpoints; tiers unlock dashboard probes only and do not route VPN traffic. */
+internal val BONUS_LATENCY_TARGET_IDS = setOf("au", "jp", "uk", "us")
+internal val VIP_LATENCY_TARGET_IDS = setOf("hk", "my", "id", "kr", "gt-ookla", "ar-ookla", "bw-ookla", "gh-ookla")
+internal val PRO_LATENCY_TARGET_IDS = setOf("za", "inh", "nz", "tw", "bo-ookla", "ps-ookla", "sa-ookla", "pk-ookla")
+internal val REWARDED_LATENCY_TARGET_IDS =
+    BONUS_LATENCY_TARGET_IDS + VIP_LATENCY_TARGET_IDS + PRO_LATENCY_TARGET_IDS
+internal const val BONUS_TARGET_ACCESS_DURATION_MS = 10_740_000L
+internal const val REWARDED_AD_COOLDOWN_MS = 20_000L
+
+internal fun bonusAccessSecondsRemaining(expiresAtMs: Long, nowMs: Long): Long =
+    if (expiresAtMs <= nowMs) 0L else (expiresAtMs - nowMs + 999L) / 1_000L
+
+/** Four blue bars <80ms, three green <150ms, two green <250ms, one red for higher, none unavailable. */
 internal fun latencyBarsFor(latencyMs: Long?): Int = when {
-    latencyMs == null -> 1
+    latencyMs == null -> 0
     latencyMs < 80L -> 4
     latencyMs < 150L -> 3
     latencyMs < 250L -> 2
     else -> 1
 }
 
-internal suspend fun measureRegionalLatencies(context: Context): Map<String, RegionalLatencyResult> =
+internal suspend fun measureRegionalLatencies(
+    context: Context,
+    targets: List<RegionalLatencyTarget> = REGIONAL_LATENCY_TARGETS,
+): Map<String, RegionalLatencyResult> =
     coroutineScope {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val activeUnderlyingNetwork = connectivity.activeNetwork?.takeIf { network ->
@@ -75,12 +127,12 @@ internal suspend fun measureRegionalLatencies(context: Context): Map<String, Reg
         }?.first ?: candidateNetworks.firstOrNull()?.first
 
         if (underlyingNetwork == null) {
-            return@coroutineScope REGIONAL_LATENCY_TARGETS.associate {
+            return@coroutineScope targets.associate {
                 it.id to RegionalLatencyResult(ipAddress = null, latencyMs = null)
             }
         }
 
-        REGIONAL_LATENCY_TARGETS.map { target ->
+        targets.map { target ->
             async(Dispatchers.IO) {
                 target.id to probeTarget(underlyingNetwork, target)
             }
@@ -100,11 +152,11 @@ private fun probeTarget(
         val startedAt = System.nanoTime()
         try {
             network.socketFactory.createSocket().use { socket ->
-                socket.connect(InetSocketAddress(address, HTTPS_PORT), CONNECT_TIMEOUT_MS)
+                socket.connect(InetSocketAddress(address, target.port), CONNECT_TIMEOUT_MS)
             }
             samples += (System.nanoTime() - startedAt) / 1_000_000L
         } catch (_: IOException) {
-            // Keep the successful samples; a missing result appears as NO REPLY in the dashboard.
+            // Keep successful samples; the dashboard shows no fabricated IP or latency if none succeed.
         }
     }
 

@@ -129,6 +129,14 @@ object VpnServiceController {
         context.startService(intent)
     }
 
+    /** Refresh the visible location label without restarting an active VPN session. */
+    fun refreshNotificationLocation(context: Context) {
+        val intent = Intent(context, WeakNetworkVpnService::class.java)
+            .setAction(WeakNetworkVpnService.ACTION_UPDATE_NOTIFICATION_LOCATION)
+        runCatching { context.startService(intent) }
+            .onFailure { Log.w(TAG, "Unable to refresh notification location", it) }
+    }
+
     /** Hot-applies the latency-compensation toggle to a running tunnel (read from preferences). */
     fun refreshCompensation(context: Context) {
         val intent = Intent(context, WeakNetworkVpnService::class.java)

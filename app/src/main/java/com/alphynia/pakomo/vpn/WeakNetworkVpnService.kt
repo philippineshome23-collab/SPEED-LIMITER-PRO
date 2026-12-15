@@ -155,7 +155,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
                 startForeground(
                     NOTIFICATION_ID,
                     buildNotification(
-                        notificationTitle(config.rule.displayName(appLanguage), config.scope.label(appLanguage)),
+                        notificationLocationTitle(),
                         trafficNotificationText(0L, 0L),
                     ),
                 )
@@ -178,6 +178,9 @@ class WeakNetworkVpnService : android.net.VpnService() {
                 // Hot-apply the latency-compensation toggle to the running SOCKS relay without
                 // rebuilding the tunnel; takes effect on new connections, existing flows keep theirs.
                 socksServer?.setCompensateLatency(preferences.readLatencyCompensationEnabled())
+            }
+            ACTION_UPDATE_NOTIFICATION_LOCATION -> {
+                if (activeVpnConfig != null) updateRuntimeNotification()
             }
         }
         return START_NOT_STICKY
@@ -503,7 +506,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
         startedAtElapsedMs = 0L
         stopPipeline()
         VpnServiceController.publish(EngineStage.ERROR, message)
-        updateNotification("MONOLABS", "VPN start failed · $message")
+        updateNotification(notificationLocationTitle(), message)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -901,13 +904,12 @@ class WeakNetworkVpnService : android.net.VpnService() {
     }
 
     private fun updateRuntimeNotification() {
-        val network = notificationNetworkLabel()
         updateNotification(
-            "MONOLABS running · $network",
+            notificationLocationTitle(),
             trafficNotificationText(
                 latestUploadBytesPerSecond,
                 latestDownloadBytesPerSecond,
-            ) + "  ·  ${notificationTitle(activeRuleName, activeScopeLabel)}",
+            ),
         )
     }
 
@@ -922,8 +924,11 @@ class WeakNetworkVpnService : android.net.VpnService() {
         }
     }
 
-    private fun notificationTitle(ruleName: String, scopeLabel: String?): String =
-        scopeLabel?.let { "$ruleName · $it" } ?: ruleName
+    private fun notificationLocationTitle(): String =
+        getSharedPreferences(NOTIFICATION_PREFERENCES, MODE_PRIVATE)
+            .getString(NOTIFICATION_LOCATION_KEY, null)
+            ?.takeIf(String::isNotBlank)
+            ?: "Singapore"
 
     private fun trafficNotificationText(upload: Long, download: Long): String =
         "↑ ${formatRate(upload)}    ↓ ${formatRate(download)}"
@@ -969,9 +974,12 @@ class WeakNetworkVpnService : android.net.VpnService() {
         const val ACTION_STOP = "com.pakomo.action.STOP"
         const val ACTION_UPDATE = "com.pakomo.action.UPDATE"
         const val ACTION_SET_COMPENSATION = "com.pakomo.action.SET_COMPENSATION"
+        const val ACTION_UPDATE_NOTIFICATION_LOCATION = "com.alphynia.pakomo.action.UPDATE_NOTIFICATION_LOCATION"
         const val EXTRA_CONFIG_ID = "runtime_config_id"
         private const val NO_CONFIG_ID = -1L
         private const val CHANNEL_ID = "pakomo_vpn_status"
+        private const val NOTIFICATION_PREFERENCES = "monolabs_ui"
+        private const val NOTIFICATION_LOCATION_KEY = "notification_location_label"
         private const val NOTIFICATION_ID = 4101
         private const val STATS_INTERVAL_MS = 1_000L
         private const val TAG = "PakomoVpn"

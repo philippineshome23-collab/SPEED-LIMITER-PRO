@@ -19,16 +19,36 @@ with TelephonyManager and Wi-Fi RSSI fallbacks when the primary cell-info list i
 does not expose a reliable cell-tower distance to this app, and Android controls its VPN status
 indicator and required foreground notification.
 
-The `Private Fast Connection` page is a latency dashboard only. It makes lightweight TCP port 443
-connect checks to public region-specific AWS service endpoints, resolves and displays the tested IP,
-and shows a latency-based bar rating. Choosing a row only highlights a test target; it is not a VPN
-server selection and does not route traffic. The probes bind to a non-VPN underlying network. See
-[AWS's regional S3 endpoint list](https://docs.aws.amazon.com/general/latest/gr/s3.html).
+The `Global Locations` page makes lightweight TCP latency checks to 34 public AWS regional S3
+endpoints and nine public Ookla test servers: Makati, Philippines, plus Guatemala, Argentina,
+Botswana, Ghana, Bolivia, Palestine, Saudi Arabia, and Pakistan. It resolves and displays each
+tested IP at runtime and shows measured latency with blue (strongest), green, and red tiers. Results
+refresh every 30 seconds while the page is open. Choosing a row highlights a test target and labels
+the active VPN notification with that location; it does not route traffic through the test endpoint
+or boost cellular signal. These are public test endpoints, not MONOLABS VPN servers. The probes bind
+to a non-VPN underlying network. Twenty targets are ad-gated: four bonus, eight VIP, and eight PRO.
+See
+[AWS's regional S3 endpoint list](https://docs.aws.amazon.com/general/latest/gr/s3.html) and
+[Ookla's server directory](https://bench.laset.com/servers.html).
+
+The Home page includes an AdMob rewarded-ad test flow. Five earned SDK reward callbacks unlock four
+bonus latency-test targets for 2 hours 59 minutes. Ten additional rewards unlock eight VIP targets,
+and fifteen more unlock eight PRO targets, while the access window remains active. Each earned ad
+extends the window by 2 hours 59 minutes. The dashboard lists locked locations without probing or
+inventing their IP/latency; VIP and PRO counters show unlocked/total targets. A 20-second cooldown
+after each closed ad reduces repeated taps. Expiry is stored locally, the countdown includes days
+when applicable and survives app restarts, and ad-gated targets disappear from active results when
+time runs out. These are latency-test locations, not VPN exit servers or faster VPN routes. This
+checkout uses Google's official test App ID and rewarded-ad unit, which never generate production ad
+revenue. Replace both with IDs from the publisher's AdMob account and complete relevant
+consent/privacy setup before a production release. Ad duration is supplied by AdMob and is not
+guaranteed to be exactly 30 seconds.
 
 While MONOLABS VPN is active, selected apps use the shared IPv4 AdGuard DNS resolver
 (`94.140.14.14`) across every server profile for AdGuard's default ad/tracker filtering. The resolver
-is not region-specific, and the dashboard's direct latency probes bypass it. The app does not
-configure `1.1.1.1` as a MONOLABS VPN resolver. This is a classic DNS endpoint, separate
+is not region-specific, and the dashboard's direct latency probes to AWS and Ookla test endpoints
+bypass it. The app does not configure `1.1.1.1` as a MONOLABS VPN resolver. This is a classic DNS
+endpoint, separate
 from Android's system-wide Private DNS setting. Apps that use
 their own encrypted DNS (DoH/DoT) may bypass this filtering. Cloudflare Families and Quad9 provide
 malware/phishing and/or adult-content filtering, not general ad blocking; Mullvad's public DNS
@@ -42,8 +62,9 @@ signal or guarantee faster data, and does not bypass carrier billing or data-pla
 [Quad9's service features](https://www.quad9.net/service/service-addresses-and-features), and
 [Mullvad's DNS shutdown notice](https://mullvad.net/en/blog/shutting-down-our-public-encrypted-dns-servers-and-sponsoring-quad9-instead).
 
-The Android VPN consent screen is shown before traffic is routed. Android displays its VPN key
-indicator automatically; apps cannot write custom text into the system status bar.
+The Android VPN consent screen is shown before traffic is routed. The notification content title
+uses the selected test location; Android still controls its app attribution line and VPN key
+indicator, and apps cannot write custom text into the system status bar.
 
 ## Build
 

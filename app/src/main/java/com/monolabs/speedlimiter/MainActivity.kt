@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -83,15 +84,24 @@ import com.alphynia.pakomo.data.InstalledAppCatalog
 import com.alphynia.pakomo.data.PakomoPreferences
 import com.alphynia.pakomo.forwarding.FlowLog
 import com.alphynia.pakomo.vpn.VpnServiceController
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
 import java.util.Locale
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 private object MonoLabsUi {
@@ -109,7 +119,6 @@ private val SecondaryText: Color
     get() = if (MonoLabsUi.darkMode) Color(0xFFAAAAAA) else Color(0xFF5F6B70)
 private val PrimaryText: Color
     get() = if (MonoLabsUi.darkMode) Color.White else Color(0xFF172126)
-private val OnAccent = Color.Black
 
 private enum class MonoLabsPage {
     HOME,
@@ -120,6 +129,8 @@ private enum class MonoLabsPage {
     REGIONAL_LATENCY_DASHBOARD,
     LOGS,
 }
+
+private const val GOOGLE_TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -167,6 +178,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     val limitPreferences = remember {
         context.getSharedPreferences("monolabs_limits", android.content.Context.MODE_PRIVATE)
     }
+    val rewardPreferences = remember {
+        context.getSharedPreferences("monolabs_rewarded_unlock", Context.MODE_PRIVATE)
+    }
     var download by remember { mutableStateOf(limitPreferences.getString("download", "5") ?: "5") }
     var upload by remember { mutableStateOf(limitPreferences.getString("upload", "5") ?: "5") }
     var downloadUnit by remember {
@@ -189,23 +203,28 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var speedTestPingMs by remember { mutableStateOf<Long?>(null) }
     var speedTestDownload by remember { mutableStateOf<String?>(null) }
     var speedTestUpload by remember { mutableStateOf<String?>(null) }
+    var speedTestLiveMbps by remember { mutableStateOf<Double?>(null) }
     var regionalLatencyResults by remember { mutableStateOf(emptyMap<String, RegionalLatencyResult>()) }
     var regionalLatencyRefreshing by remember { mutableStateOf(false) }
     var regionalLatencyLastUpdatedMs by remember { mutableStateOf<Long?>(null) }
     var regionalLatencyRefreshToken by remember { mutableStateOf(0) }
-    var selectedLatencyTargetId by remember { mutableStateOf("sg") }
+    var selectedLatencyTargetId by remember {
+        mutableStateOf(uiPreferences.getString("selected_latency_target_id", "sg") ?: "sg")
+    }
     var showAllLatencyTargets by remember { mutableStateOf(false) }
-    val serverPreferences = remember {
-        context.getSharedPreferences("monolabs_server_access", Context.MODE_PRIVATE)
+    var bonusTargetsExpireAtMs by remember {
+        mutableStateOf(rewardPreferences.getLong("bonus_targets_expire_at_ms", 0L))
     }
-    var unlockedCountryIds by remember {
-        mutableStateOf(serverPreferences.getStringSet("unlocked_countries", emptySet()).orEmpty())
+    var bonusTimeLeftSeconds by remember { mutableStateOf(0L) }
+    var rewardedAdsCompleted by remember {
+        mutableStateOf(rewardPreferences.getInt("rewarded_ads_completed", 0))
     }
-    var adCooldownSeconds by remember {
-        mutableStateOf(0)
+    var adCooldownUntilMs by remember {
+        mutableStateOf(rewardPreferences.getLong("next_rewarded_ad_at_ms", 0L))
     }
-    var adInProgressCountryId by remember { mutableStateOf<String?>(null) }
-    var adPlaybackSeconds by remember { mutableStateOf(0) }
+    var adCooldownLeftSeconds by remember { mutableStateOf(0L) }
+    var rewardedAd by remember { mutableStateOf<RewardedAd?>(null) }
+    var rewardedAdLoading by remember { mutableStateOf(true) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
     var cellularError by remember { mutableStateOf<String?>(null) }
     SideEffect { MonoLabsUi.darkMode = darkMode }
@@ -222,16 +241,31 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             cellularError = null
             cellularStatus = readCellularStatus(context)
         } else {
-            cellularError = "Phone and location permissions are needed to read the SIM carrier and signal. MONOLABS does not store location."
+            cellularError = "Permission denied."
         }
     }
 
     val running = runtime.stage == EngineStage.FORWARDING ||
         runtime.stage == EngineStage.STARTING
+    val bonusTargetsUnlocked = bonusTimeLeftSeconds > 0L
+    val bonusTargetsAvailable = bonusTargetsUnlocked && rewardedAdsCompleted >= 5
+    val vipTargetsUnlocked = bonusTargetsUnlocked && rewardedAdsCompleted >= 15
+    val proTargetsUnlocked = bonusTargetsUnlocked && rewardedAdsCompleted >= 30
+    val availableRegionalTargets = remember(bonusTargetsUnlocked, rewardedAdsCompleted) {
+        REGIONAL_LATENCY_TARGETS.filter { target ->
+            when {
+                target.id in BONUS_LATENCY_TARGET_IDS -> bonusTargetsAvailable
+                target.id in VIP_LATENCY_TARGET_IDS -> vipTargetsUnlocked
+                target.id in PRO_LATENCY_TARGET_IDS -> proTargetsUnlocked
+                else -> true
+            }
+        }
+    }
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val usageRows = remember(usageTotals, appLabels) { summarizeAppTraffic(usageTotals, appLabels) }
     val usageTotalBytes = usageRows.sumOf(AppTrafficUsage::totalBytes)
     val maxAppUsage = usageRows.maxOfOrNull(AppTrafficUsage::totalBytes) ?: 0L
+    val rewardProgress = rewardAdTierProgress(rewardedAdsCompleted)
 
     fun addLog(message: String) {
         val timestamp = java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -273,7 +307,13 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         preferences.writeSelectedPackages(emptySet())
         limitPreferences.edit().clear().apply()
         uiPreferences.edit().clear().apply()
-        serverPreferences.edit().clear().apply()
+        rewardPreferences.edit().clear().apply()
+        bonusTargetsExpireAtMs = 0L
+        bonusTimeLeftSeconds = 0L
+        rewardedAdsCompleted = 0
+        adCooldownUntilMs = 0L
+        adCooldownLeftSeconds = 0L
+        selectedLatencyTargetId = "sg"
         connectionLogs.clear()
         selectedPackages = emptySet()
         apps = apps.map { it.copy(isSelected = false) }
@@ -285,32 +325,113 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         page = MonoLabsPage.HOME
         error = null
         exportMessage = null
-        unlockedCountryIds = emptySet()
-        adCooldownSeconds = 0
-        adInProgressCountryId = null
-        adPlaybackSeconds = 0
     }
 
-    fun watchAdForCountry(countryId: String) {
-        if (adCooldownSeconds > 0 || adInProgressCountryId != null || countryId in unlockedCountryIds) return
-        adInProgressCountryId = countryId
-        adPlaybackSeconds = 10
-        scope.launch {
-            repeat(10) {
-                delay(1_000)
-                adPlaybackSeconds = 9 - it
+    fun loadRewardedAd() {
+        if (rewardedAd != null || rewardedAdLoading) return
+        rewardedAdLoading = true
+        RewardedAd.load(
+            activity,
+            GOOGLE_TEST_REWARDED_AD_UNIT_ID,
+            AdRequest.Builder().build(),
+            object : RewardedAdLoadCallback() {
+                override fun onAdLoaded(ad: RewardedAd) {
+                    rewardedAd = ad
+                    rewardedAdLoading = false
+                }
+
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    rewardedAd = null
+                    rewardedAdLoading = false
+                }
+            },
+        )
+    }
+
+    fun showRewardedAd() {
+        val ad = rewardedAd
+        if (ad == null) {
+            loadRewardedAd()
+            return
+        }
+
+        rewardedAd = null
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() {
+                adCooldownUntilMs = System.currentTimeMillis() + REWARDED_AD_COOLDOWN_MS
+                rewardPreferences.edit().putLong("next_rewarded_ad_at_ms", adCooldownUntilMs).apply()
+                loadRewardedAd()
             }
-            val updated = unlockedCountryIds + countryId
-            unlockedCountryIds = updated
-            serverPreferences.edit().putStringSet("unlocked_countries", updated).apply()
-            adInProgressCountryId = null
-            adPlaybackSeconds = 0
-            adCooldownSeconds = 15
-            repeat(15) {
-                delay(1_000)
-                adCooldownSeconds = 14 - it
+
+            override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                loadRewardedAd()
             }
-            adCooldownSeconds = 0
+        }
+        ad.show(activity) {
+            rewardedAdsCompleted += 1
+            rewardPreferences.edit().putInt("rewarded_ads_completed", rewardedAdsCompleted).apply()
+            val progress = rewardAdTierProgress(rewardedAdsCompleted)
+            addLog(
+                if (rewardedAdsCompleted == 5) "BONUS 5/5"
+                else "${progress.label} ${progress.completed}/${progress.required}",
+            )
+            if (rewardedAdsCompleted < 5) return@show
+            val now = System.currentTimeMillis()
+            val newExpiry = maxOf(now, bonusTargetsExpireAtMs) + BONUS_TARGET_ACCESS_DURATION_MS
+            rewardPreferences.edit().putLong("bonus_targets_expire_at_ms", newExpiry).apply()
+            bonusTargetsExpireAtMs = newExpiry
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            suspendCancellableCoroutine { continuation ->
+                MobileAds.initialize(activity.applicationContext) {
+                    if (continuation.isActive) continuation.resume(Unit)
+                }
+            }
+        }
+        rewardedAdLoading = false
+        loadRewardedAd()
+    }
+
+    LaunchedEffect(bonusTargetsExpireAtMs) {
+        if (bonusTargetsExpireAtMs <= 0L) {
+            bonusTimeLeftSeconds = 0L
+            return@LaunchedEffect
+        }
+        while (true) {
+            val secondsLeft = bonusAccessSecondsRemaining(
+                bonusTargetsExpireAtMs,
+                System.currentTimeMillis(),
+            )
+            if (secondsLeft == 0L) {
+                bonusTimeLeftSeconds = 0L
+                rewardPreferences.edit().remove("bonus_targets_expire_at_ms").apply()
+                bonusTargetsExpireAtMs = 0L
+                break
+            }
+            bonusTimeLeftSeconds = secondsLeft
+            delay(1_000L)
+        }
+    }
+
+    LaunchedEffect(adCooldownUntilMs) {
+        while (true) {
+            val secondsLeft = bonusAccessSecondsRemaining(adCooldownUntilMs, System.currentTimeMillis())
+            if (secondsLeft == 0L) {
+                adCooldownLeftSeconds = 0L
+                rewardPreferences.edit().remove("next_rewarded_ad_at_ms").apply()
+                break
+            }
+            adCooldownLeftSeconds = secondsLeft
+            delay(1_000L)
+        }
+    }
+
+    LaunchedEffect(bonusTargetsUnlocked, rewardedAdsCompleted) {
+        if (availableRegionalTargets.none { it.id == selectedLatencyTargetId }) {
+            selectedLatencyTargetId = "sg"
         }
     }
 
@@ -341,25 +462,32 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     LaunchedEffect(runtime.stage, runtime.message) {
         when (runtime.stage) {
-            EngineStage.STARTING -> addLog("Reconnecting. $networkStatus")
-            EngineStage.FORWARDING -> addLog("Successfully connected. $networkStatus")
+            EngineStage.STARTING -> addLog("Connecting · $networkStatus")
+            EngineStage.FORWARDING -> addLog("Connected · $networkStatus")
             EngineStage.ERROR -> addLog(
                 "Connection error: ${runtime.message ?: "Try again later. Refresh and retry."}",
             )
-            EngineStage.STOPPED -> addLog("VPN disconnected.")
+            EngineStage.STOPPED -> addLog("Disconnected")
         }
     }
 
     LaunchedEffect(speedTestRunning) {
         if (!speedTestRunning) return@LaunchedEffect
         speedTestPhase = "PING"
+        speedTestLiveMbps = null
         speedTestPingMs = withContext(Dispatchers.IO) { measurePingMs() }
         speedTestPhase = "DOWNLOAD"
-        speedTestDownload = withContext(Dispatchers.IO) { measureDownloadMbps() }
-            ?.let(::formatMegabitsPerSecond)
+        val downloadMbps = measureDownloadMbps { currentMbps ->
+            withContext(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
+        }
+        speedTestDownload = downloadMbps?.let(::formatMegabitsPerSecond)
         speedTestPhase = "UPLOAD"
-        speedTestUpload = withContext(Dispatchers.IO) { measureUploadMbps() }
-            ?.let(::formatMegabitsPerSecond)
+        speedTestLiveMbps = null
+        val uploadMbps = measureUploadMbps { currentMbps ->
+            withContext(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
+        }
+        speedTestUpload = uploadMbps?.let(::formatMegabitsPerSecond)
+        speedTestLiveMbps = uploadMbps ?: downloadMbps
         speedTestResult = if (speedTestDownload == null && speedTestUpload == null) {
             "Network test failed. Check your Wi-Fi or mobile data connection."
         } else {
@@ -397,6 +525,18 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             uploadKbps = uploadKbps,
             isSystem = false,
         )
+        val selectedTarget = REGIONAL_LATENCY_TARGETS.firstOrNull { it.id == selectedLatencyTargetId }
+        if (selectedTarget != null) {
+            val city = if (selectedTarget.city.equals(selectedTarget.country, ignoreCase = true)) {
+                selectedTarget.country
+            } else {
+                "${selectedTarget.city}, ${selectedTarget.country}"
+            }
+            uiPreferences.edit()
+                .putString("selected_latency_target_id", selectedTarget.id)
+                .putString("notification_location_label", "${selectedTarget.flag} $city")
+                .apply()
+        }
         VpnServiceController.start(
             context = context,
             scope = TargetScope.APPLICATIONS,
@@ -405,7 +545,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             domainsByPackage = emptyMap(),
             rule = rule,
         )
-        page = MonoLabsPage.LOGS
     }
 
     LaunchedEffect(runtime.stage, download, upload, downloadUnit, uploadUnit, limitsDirty) {
@@ -493,11 +632,11 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         }
     }
 
-    LaunchedEffect(page, regionalLatencyRefreshToken) {
+    LaunchedEffect(page, regionalLatencyRefreshToken, bonusTargetsUnlocked) {
         if (page != MonoLabsPage.REGIONAL_LATENCY_DASHBOARD) return@LaunchedEffect
         regionalLatencyRefreshing = true
         try {
-            regionalLatencyResults = measureRegionalLatencies(context)
+            regionalLatencyResults = measureRegionalLatencies(context, availableRegionalTargets)
             regionalLatencyLastUpdatedMs = System.currentTimeMillis()
         } finally {
             regionalLatencyRefreshing = false
@@ -583,6 +722,21 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 )
             }
             item {
+                RewardedUnlockCard(
+                    secondsLeft = bonusTimeLeftSeconds,
+                    tier = rewardProgress.label,
+                    tierCompleted = rewardProgress.completed,
+                    tierRequired = rewardProgress.required,
+                    cooldownSeconds = adCooldownLeftSeconds,
+                    adReady = rewardedAd != null,
+                    adLoading = rewardedAdLoading,
+                    onClick = {
+                        if (adCooldownLeftSeconds > 0L) Unit
+                        else if (rewardedAd != null) showRewardedAd() else loadRewardedAd()
+                    },
+                )
+            }
+            item {
                 OutlinedTextField(
                     value = query,
                     onValueChange = {
@@ -660,44 +814,68 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                         )
                     }
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(58.dp)
-                            .clip(RoundedCornerShape(30.dp))
-                            .background(if (running) Color(0xFF383838) else Cyan)
-                            .clickable {
-                                if (running) {
-                                    VpnServiceController.stop(context)
-                                } else if (
-                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.POST_NOTIFICATIONS,
-                                    ) != PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    val permissionIntent = VpnService.prepare(context)
-                                    if (permissionIntent == null) {
-                                        startVpn()
-                                    } else {
-                                        vpnConsent.launch(permissionIntent)
-                                    }
-                                }
-                            },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            when (runtime.stage) {
-                                EngineStage.STARTING -> "STARTING VPN"
-                                EngineStage.FORWARDING -> "STOP CONTROL"
-                                EngineStage.ERROR -> "RETRY CONTROL"
-                                EngineStage.STOPPED -> "START CONTROL"
-                            },
-                            color = if (running) PrimaryText else OnAccent,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.4.sp,
-                        )
+                        val connected = runtime.stage == EngineStage.FORWARDING
+                        val connecting = runtime.stage == EngineStage.STARTING
+                        val outerColors = when {
+                            connected -> listOf(Color(0xFF75FFB0), Color(0xFF00A85A))
+                            connecting -> listOf(Color(0xFFFFE082), Color(0xFFB8860B))
+                            else -> listOf(Color(0xFF62F2FF), Color(0xFF008A9A))
+                        }
+                        val centerColors = when {
+                            connected -> listOf(Color(0xFF28E979), Color(0xFF008844))
+                            connecting -> listOf(Color(0xFF3F3A20), Color(0xFF202017))
+                            else -> listOf(Color(0xFF174047), Color(0xFF11191C))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(196.dp)
+                                .shadow(if (connected) 20.dp else 14.dp, CircleShape)
+                                .clip(CircleShape)
+                                .background(Brush.verticalGradient(outerColors))
+                                .border(2.dp, Color.White.copy(alpha = 0.38f), CircleShape)
+                                .padding(12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(Brush.verticalGradient(centerColors))
+                                    .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape)
+                                    .clickable(enabled = !connecting) {
+                                        if (connected) {
+                                            VpnServiceController.stop(context)
+                                        } else if (
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            ContextCompat.checkSelfPermission(
+                                                context,
+                                                Manifest.permission.POST_NOTIFICATIONS,
+                                            ) != PackageManager.PERMISSION_GRANTED
+                                        ) {
+                                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            val permissionIntent = VpnService.prepare(context)
+                                            if (permissionIntent == null) startVpn() else vpnConsent.launch(permissionIntent)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    when {
+                                        connected -> "CONNECTED"
+                                        connecting -> "CONNECTING"
+                                        else -> "START"
+                                    },
+                                    color = if (connecting) Color(0xFFFFE082) else Color.White,
+                                    fontSize = if (connected) 18.sp else 21.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 1.2.sp,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -721,12 +899,14 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     pingMs = speedTestPingMs,
                     download = speedTestDownload,
                     upload = speedTestUpload,
+                    liveSpeedMbps = speedTestLiveMbps,
                     onStart = {
                         speedTestPhase = "STARTING"
                         speedTestResult = null
                         speedTestPingMs = null
                         speedTestDownload = null
                         speedTestUpload = null
+                        speedTestLiveMbps = null
                         speedTestRunning = true
                     },
                 )
@@ -749,19 +929,35 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             MonoLabsPage.REGIONAL_LATENCY_DASHBOARD -> item {
                 RegionalLatencyDashboardPage(
                     results = regionalLatencyResults,
+                    targets = REGIONAL_LATENCY_TARGETS,
+                    unlockedTargetIds = availableRegionalTargets.mapTo(linkedSetOf()) { it.id },
+                    showProTargets = rewardedAdsCompleted >= 15,
                     isRefreshing = regionalLatencyRefreshing,
                     lastUpdatedAtMs = regionalLatencyLastUpdatedMs,
                     selectedTargetId = selectedLatencyTargetId,
                     showAllTargets = showAllLatencyTargets,
                     darkMode = darkMode,
-                    unlockedCountryIds = unlockedCountryIds,
-                    adCooldownSeconds = adCooldownSeconds,
-                    adInProgressCountryId = adInProgressCountryId,
-                    adPlaybackSeconds = adPlaybackSeconds,
                     onRefresh = { regionalLatencyRefreshToken += 1 },
                     onToggleShowAll = { showAllLatencyTargets = !showAllLatencyTargets },
-                    onSelectTarget = { selectedLatencyTargetId = it },
-                    onWatchAd = ::watchAdForCountry,
+                    onLockedTargetClick = { page = MonoLabsPage.HOME },
+                    onSelectTarget = {
+                        selectedLatencyTargetId = it
+                        val target = REGIONAL_LATENCY_TARGETS.firstOrNull { item -> item.id == it }
+                        if (target != null) {
+                            val city = if (target.city.equals(target.country, ignoreCase = true)) {
+                                target.country
+                            } else {
+                                "${target.city}, ${target.country}"
+                            }
+                            val label = "${target.flag} $city"
+                            uiPreferences.edit()
+                                .putString("selected_latency_target_id", it)
+                                .putString("notification_location_label", label)
+                                .apply()
+                            if (running) VpnServiceController.refreshNotificationLocation(context)
+                            addLog("Location selected: $city")
+                        }
+                    },
                 )
             }
             MonoLabsPage.LOGS -> item {
@@ -787,6 +983,83 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 }
 
 @Composable
+private fun RewardedUnlockCard(
+    secondsLeft: Long,
+    tier: String,
+    tierCompleted: Int,
+    tierRequired: Int,
+    cooldownSeconds: Long,
+    adReady: Boolean,
+    adLoading: Boolean,
+    onClick: () -> Unit,
+) {
+    val active = secondsLeft > 0L
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(10.dp, RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF173C42), Color(0xFF20282C))))
+            .border(1.dp, Color(0xFF00C4D8).copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Text(
+            "LOCATION ACCESS",
+            color = Cyan,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 0.8.sp,
+        )
+        if (active) {
+            Text(
+                formatRewardAccessTime(secondsLeft),
+                color = PrimaryText,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.2.sp,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(tier, color = PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("$tierCompleted/$tierRequired", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Black)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(5.dp, RoundedCornerShape(15.dp))
+                .clip(RoundedCornerShape(15.dp))
+                .background(
+                    if (adLoading || cooldownSeconds > 0L) Brush.verticalGradient(listOf(Color(0xFF364247), Color(0xFF364247)))
+                    else Brush.verticalGradient(listOf(Color(0xFF62F2FF), Color(0xFF00A9BC)))
+                )
+                .clickable(enabled = !adLoading && cooldownSeconds <= 0L, onClick = onClick)
+                .padding(vertical = 13.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                when {
+                    adLoading -> "LOADING VIDEO…"
+                    cooldownSeconds > 0L -> "NEXT AD IN ${cooldownSeconds}s"
+                    active && adReady -> "WATCH AD"
+                    active -> "LOAD VIDEO"
+                    adReady -> "WATCH AD"
+                    else -> "RETRY AD"
+                },
+                color = if (adLoading) SecondaryText else Color.Black,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.5.sp,
+            )
+        }
+    }
+}
+
+@Composable
 private fun MainBottomNavigationBar(
     currentPage: MonoLabsPage,
     onNavigate: (MonoLabsPage) -> Unit,
@@ -795,6 +1068,7 @@ private fun MainBottomNavigationBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 8.dp)
+            .shadow(12.dp, RoundedCornerShape(20.dp))
             .clip(RoundedCornerShape(20.dp))
             .background(Color(0xFF182226))
             .border(1.dp, Color(0xFF34464B), RoundedCornerShape(20.dp))
@@ -812,7 +1086,7 @@ private fun MainBottomNavigationBar(
         BottomNavigationItem(
             modifier = Modifier.weight(1f),
             icon = "◎",
-            label = "SERVER DASHBOARD",
+            label = "IP LOCATIONS",
             selected = currentPage == MonoLabsPage.REGIONAL_LATENCY_DASHBOARD,
             onClick = { onNavigate(MonoLabsPage.REGIONAL_LATENCY_DASHBOARD) },
         )
@@ -915,7 +1189,7 @@ private fun Header(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Private Fast Connection · Test Only") },
+                    text = { Text("Locations") },
                     onClick = {
                         onPageChange(MonoLabsPage.REGIONAL_LATENCY_DASHBOARD)
                         menuExpanded = false
@@ -1017,13 +1291,15 @@ private fun SpeedTestPage(
     pingMs: Long?,
     download: String?,
     upload: String?,
+    liveSpeedMbps: Double?,
     onStart: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("NETWORK TEST", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("NETWORK SPEED", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        val (liveValue, liveUnit) = liveSpeedMbps?.let(::formatLiveSpeedReadout) ?: ("—" to "Mbps")
         val targetProgress = when {
             measuring && phase == "PING" -> 0.18f
             measuring && phase == "DOWNLOAD" -> 0.52f
@@ -1081,6 +1357,27 @@ private fun SpeedTestPage(
                     )
                 }
             }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    liveValue,
+                    color = PrimaryText,
+                    fontSize = 43.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                )
+                Text(liveUnit, color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (measuring) phase else if (phase == "DONE") "COMPLETE" else phase,
+                    color = SecondaryText,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                )
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1103,7 +1400,7 @@ private fun SpeedTestPage(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (measuring) "TESTING" else "START TEST",
+                if (measuring) "MEASURING SPEED" else "START TEST",
                 color = if (!measuring) Color.Black else SecondaryText,
                 fontWeight = FontWeight.Bold,
             )
@@ -1142,12 +1439,7 @@ private fun CellularStatusPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("CELLULAR STATUS", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text("SIM/carrier and radio signal come from Android. Signal level can vary by device and network.", color = SecondaryText)
         if (!permissionGranted) {
-            Text(
-                "Grant phone and location permission only if you want to view SIM name and cellular signal strength. MONOLABS does not save location.",
-                color = SecondaryText,
-            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1164,11 +1456,6 @@ private fun CellularStatusPage(
             StatusLine("Network", status.networkType)
             StatusLine("Signal", status.signalDbm?.let { "$it dBm" } ?: "Unavailable")
             StatusLine("Connection", status.connection)
-            Text(
-                "Android does not provide a reliable cell-tower distance in this app; no km estimate is shown.",
-                color = SecondaryText,
-                fontSize = 12.sp,
-            )
             if (error != null) Text(error, color = Color(0xFFFF7777))
         }
     }
@@ -1191,10 +1478,9 @@ private fun ConnectionLogsPage(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+            ) {
             Column {
                 Text("CONNECTION LOGS", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("VPN activity and connection events", color = SecondaryText, fontSize = 12.sp)
             }
             Box(
                 modifier = Modifier
@@ -1224,10 +1510,10 @@ private fun ConnectionLogsPage(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     when (stage) {
-                        EngineStage.STARTING -> "Reconnecting to MONOLABS"
-                        EngineStage.FORWARDING -> "MONOLABS is connected"
+                        EngineStage.STARTING -> "VPN connecting"
+                        EngineStage.FORWARDING -> "VPN connected"
                         EngineStage.ERROR -> "Connection needs attention"
-                        EngineStage.STOPPED -> "MONOLABS is disconnected"
+                        EngineStage.STOPPED -> "VPN disconnected"
                     },
                     color = PrimaryText,
                     fontSize = 15.sp,
@@ -1236,11 +1522,6 @@ private fun ConnectionLogsPage(
                 Text(networkStatus, color = SecondaryText, fontSize = 12.sp)
             }
         }
-        Text(
-            "Android controls the system VPN indicator; MONOLABS cannot hide it.",
-            color = SecondaryText,
-            fontSize = 11.sp,
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LogActionButton("REFRESH", onRefresh, Modifier.weight(1f), Cyan)
             LogActionButton("CLEAR", onClear, Modifier.weight(1f), Color(0xFFF2C811))
@@ -1257,7 +1538,6 @@ private fun ConnectionLogsPage(
             ) {
                 Text("✓", color = Color(0xFF59D6AA), fontSize = 27.sp, fontWeight = FontWeight.Bold)
                 Text("No connection events yet", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("Your VPN activity will appear here.", color = SecondaryText, fontSize = 12.sp)
             }
         } else {
             entries.forEach { entry ->
@@ -1382,14 +1662,9 @@ private fun UsagePage(
                 Text("ACTIVE CONNECTION", color = SecondaryText, fontSize = 10.sp, letterSpacing = 1.sp)
                 Text(networkStatus, color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
-            Text(
-                "Counts app-attributed traffic recorded by MONOLABS since this VPN session started. The connection label above is the current source; historical rows are not retroactively split by Wi-Fi or mobile data.",
-                color = SecondaryText,
-                fontSize = 11.sp,
-            )
             if (usageRows.isEmpty()) {
                 Text(
-                    "No attributed app traffic yet. Start the VPN and use a selected app.",
+                    "NO DATA",
                     color = SecondaryText,
                     modifier = Modifier.padding(vertical = 18.dp),
                 )
@@ -1653,9 +1928,10 @@ private fun SpeedLimits(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .shadow(10.dp, RoundedCornerShape(22.dp))
             .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xFF2D2D2D))
-            .border(1.dp, Color(0xFF383838), RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF35464B), Color(0xFF20282C))))
+            .border(1.dp, Color(0xFF4E6970), RoundedCornerShape(22.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1698,6 +1974,7 @@ private fun SpeedInput(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(15.dp))
+            .shadow(5.dp, RoundedCornerShape(15.dp))
             .background(Field)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1836,58 +2113,93 @@ private fun formatBitsPerSecond(bytesPerSecond: Long): String {
 }
 
 private fun formatMegabitsPerSecond(megabitsPerSecond: Double): String =
-    String.format(Locale.US, "%.2f Mb/s", megabitsPerSecond)
+    String.format(Locale.US, "%.1f Mbps", megabitsPerSecond)
 
-private fun measureDownloadMbps(): Double? {
-    val connection = (URL("https://speed.cloudflare.com/__down?bytes=10000000").openConnection() as HttpURLConnection)
-    return try {
-        connection.connectTimeout = 5_000
-        connection.readTimeout = 2_000
-        connection.useCaches = false
-        connection.setRequestProperty("Cache-Control", "no-cache")
-        val startedAt = System.nanoTime()
-        var bytes = 0L
-        val buffer = ByteArray(32 * 1024)
-        connection.inputStream.use { input ->
-            while (System.nanoTime() - startedAt < 8_000_000_000L) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                bytes += count
+private fun formatLiveSpeedReadout(megabitsPerSecond: Double): Pair<String, String> =
+    if (megabitsPerSecond >= 1.0) {
+        String.format(Locale.US, "%.1f", megabitsPerSecond) to "Mbps"
+    } else {
+        val kilobitsPerSecond = megabitsPerSecond * 1_000.0
+        String.format(Locale.US, if (kilobitsPerSecond < 10.0) "%.1f" else "%.0f", kilobitsPerSecond) to "Kbps"
+    }
+
+private suspend fun measureDownloadMbps(onProgress: suspend (Double) -> Unit): Double? =
+    withContext(Dispatchers.IO) {
+        val connection = (URL("https://speed.cloudflare.com/__down?bytes=10000000").openConnection() as HttpURLConnection)
+        try {
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 2_000
+            connection.useCaches = false
+            connection.setRequestProperty("Cache-Control", "no-cache")
+            val startedAt = System.nanoTime()
+            var lastUpdateAt = startedAt
+            var bytes = 0L
+            val buffer = ByteArray(32 * 1024)
+            connection.inputStream.use { input ->
+                while (System.nanoTime() - startedAt < 8_000_000_000L) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    bytes += count
+                    val now = System.nanoTime()
+                    if (now - lastUpdateAt >= 150_000_000L) {
+                        val seconds = (now - startedAt) / 1_000_000_000.0
+                        if (seconds > 0.0) onProgress(bytes * 8.0 / seconds / 1_000_000.0)
+                        lastUpdateAt = now
+                    }
+                }
             }
+            val seconds = (System.nanoTime() - startedAt) / 1_000_000_000.0
+            val result = (bytes * 8.0 / seconds / 1_000_000.0)
+                .takeIf { bytes > 0L && seconds > 0.0 }
+            if (result != null) onProgress(result)
+            result
+        } catch (_: IOException) {
+            null
+        } finally {
+            connection.disconnect()
         }
-        val seconds = (System.nanoTime() - startedAt) / 1_000_000_000.0
-        (bytes * 8.0 / seconds / 1_000_000.0).takeIf { bytes > 0L && seconds > 0.0 }
-    } catch (_: IOException) {
-        null
-    } finally {
-        connection.disconnect()
     }
-}
 
-private fun measureUploadMbps(): Double? {
-    val payload = ByteArray(2_000_000)
-    val connection = (URL("https://speed.cloudflare.com/__up").openConnection() as HttpURLConnection)
-    return try {
-        connection.connectTimeout = 5_000
-        connection.readTimeout = 3_000
-        connection.doOutput = true
-        connection.requestMethod = "POST"
-        connection.useCaches = false
-        connection.setFixedLengthStreamingMode(payload.size)
-        val startedAt = System.nanoTime()
-        connection.outputStream.use { output ->
-            output.write(payload)
-            output.flush()
+private suspend fun measureUploadMbps(onProgress: suspend (Double) -> Unit): Double? =
+    withContext(Dispatchers.IO) {
+        val payload = ByteArray(2_000_000)
+        val connection = (URL("https://speed.cloudflare.com/__up").openConnection() as HttpURLConnection)
+        try {
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 3_000
+            connection.doOutput = true
+            connection.requestMethod = "POST"
+            connection.useCaches = false
+            connection.setFixedLengthStreamingMode(payload.size)
+            val startedAt = System.nanoTime()
+            var lastUpdateAt = startedAt
+            var sentBytes = 0
+            connection.outputStream.use { output ->
+                while (sentBytes < payload.size) {
+                    val count = minOf(32 * 1024, payload.size - sentBytes)
+                    output.write(payload, sentBytes, count)
+                    sentBytes += count
+                    val now = System.nanoTime()
+                    if (now - lastUpdateAt >= 150_000_000L) {
+                        val seconds = (now - startedAt) / 1_000_000_000.0
+                        if (seconds > 0.0) onProgress(sentBytes * 8.0 / seconds / 1_000_000.0)
+                        lastUpdateAt = now
+                    }
+                }
+                output.flush()
+            }
+            val transferSeconds = (System.nanoTime() - startedAt) / 1_000_000_000.0
+            val result = (sentBytes * 8.0 / transferSeconds / 1_000_000.0)
+                .takeIf { sentBytes > 0 && transferSeconds > 0.0 }
+            if (result != null) onProgress(result)
+            connection.responseCode
+            result
+        } catch (_: IOException) {
+            null
+        } finally {
+            connection.disconnect()
         }
-        connection.responseCode
-        val seconds = (System.nanoTime() - startedAt) / 1_000_000_000.0
-        (payload.size * 8.0 / seconds / 1_000_000.0).takeIf { seconds > 0.0 }
-    } catch (_: IOException) {
-        null
-    } finally {
-        connection.disconnect()
     }
-}
 
 /**
  * Measures connection latency to Cloudflare's public endpoint. Android apps cannot
