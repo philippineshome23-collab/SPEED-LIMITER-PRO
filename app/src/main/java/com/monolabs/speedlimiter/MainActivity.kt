@@ -136,6 +136,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         mutableStateOf(preferences.readSelectedPackages().toSet())
     }
     var query by remember { mutableStateOf("") }
+    var showAllApps by remember { mutableStateOf(false) }
     val limitPreferences = remember {
         context.getSharedPreferences("monolabs_limits", android.content.Context.MODE_PRIVATE)
     }
@@ -393,6 +394,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             it.label.contains(query.trim(), ignoreCase = true)
         }
     }
+    val visibleApps = if (query.isBlank() && !showAllApps) filteredApps.take(5) else filteredApps
     val speedEditingEnabled = runtime.stage != EngineStage.STARTING
 
     LazyColumn(
@@ -469,7 +471,10 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             item {
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = {
+                        query = it
+                        showAllApps = false
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     enabled = !running,
@@ -488,7 +493,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     Text("${selectedPackages.size} selected", color = SecondaryText, fontSize = 12.sp)
                 }
             }
-            if (filteredApps.isEmpty()) {
+            if (visibleApps.isEmpty()) {
                 item {
                     Text(
                         if (apps.isEmpty()) "Walang nakitang installed apps." else "Walang katugmang app.",
@@ -497,7 +502,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     )
                 }
             } else {
-                items(filteredApps, key = InstalledApp::packageName) { app ->
+                items(visibleApps, key = InstalledApp::packageName) { app ->
                     AppRow(
                         app = app,
                         selected = app.packageName in selectedPackages,
@@ -517,6 +522,26 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                             }
                         },
                     )
+                }
+            }
+            if (query.isBlank() && filteredApps.size > 5) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .border(1.dp, Cyan, RoundedCornerShape(24.dp))
+                            .clickable { showAllApps = !showAllApps }
+                            .padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (showAllApps) "Show fewer apps" else "Show all apps",
+                            color = Cyan,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
             item {
