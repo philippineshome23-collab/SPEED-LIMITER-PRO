@@ -17,10 +17,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -50,16 +50,8 @@ internal fun RegionalLatencyDashboardPage(
     val primaryText = if (darkMode) Color.White else Color(0xFF172126)
     val secondaryText = if (darkMode) Color(0xFFABB8BC) else Color(0xFF52636A)
     val accent = Color(0xFF00C4D8)
-    val orderedTargets = remember(results, targets) {
-        if (results.values.none { it.latencyMs != null }) {
-            targets
-        } else {
-            targets.sortedWith(
-                compareBy<RegionalLatencyTarget> { results[it.id]?.latencyMs ?: Long.MAX_VALUE }
-                    .thenBy { targets.indexOf(it) },
-            )
-        }
-    }
+    // Keep location rows in a stable order across refreshes so the selected location never jumps.
+    val orderedTargets = targets
     val targetGroups = listOf(
         "HIGH SPEED · LOW LATENCY" to orderedTargets.filter {
             results[it.id]?.latencyMs?.let { latency -> latency < HIGH_SPEED_LATENCY_THRESHOLD_MS } == true
@@ -74,16 +66,6 @@ internal fun RegionalLatencyDashboardPage(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                "IP LOCATIONS",
-                color = accent,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.7.sp,
-            )
-        }
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -112,18 +94,18 @@ internal fun RegionalLatencyDashboardPage(
         }
         targetGroups.forEach { (groupLabel, groupTargets) ->
             if (groupTargets.isNotEmpty()) {
-                Text(
-                    groupLabel,
-                    color = if (groupLabel.startsWith("SLOW")) Color(0xFFFF8A65) else accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.7.sp,
-                    modifier = Modifier.padding(top = 2.dp),
+                LatencyGroupHeader(
+                    label = groupLabel,
+                    count = groupTargets.size,
+                    accent = if (groupLabel.startsWith("SLOW")) Color(0xFFFF8066) else accent,
+                    cardColor = cardColor,
+                    secondaryText = secondaryText,
                 )
             }
             (if (showAllTargets) groupTargets else groupTargets.take(3)).forEach { target ->
             val result = results[target.id]
             val latency = result?.latencyMs
+            val noResponse = lastUpdatedAtMs != null && result != null && latency == null
             val signalColor = when {
                 latency == null -> secondaryText
                 latency < 80L -> Color(0xFF4285FF)
@@ -184,12 +166,18 @@ internal fun RegionalLatencyDashboardPage(
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        latency?.let { "$it ms" } ?: "— ms",
-                        color = signalColor,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            latency?.let { "$it ms" } ?: "— ms",
+                            color = signalColor,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (noResponse) SmallFailureMark()
+                    }
                     Spacer(Modifier.height(4.dp))
                     LatencySignalBars(latencyMs = latency)
                 }
@@ -216,6 +204,77 @@ internal fun RegionalLatencyDashboardPage(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+
+@Composable
+private fun LatencyGroupHeader(
+    label: String,
+    count: Int,
+    accent: Color,
+    cardColor: Color,
+    secondaryText: Color,
+) {
+    val subtitle = when {
+        label.startsWith("HIGH") -> "LATENCY UNDER ${HIGH_SPEED_LATENCY_THRESHOLD_MS} ms"
+        label.startsWith("SLOW") -> "${HIGH_SPEED_LATENCY_THRESHOLD_MS} ms OR HIGHER"
+        else -> "NO MEASUREMENT YET"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(17.dp))
+            .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.18f), cardColor)))
+            .border(1.dp, accent.copy(alpha = 0.52f), RoundedCornerShape(17.dp))
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+    ) {
+        TierSignalMark(accent = accent, strong = label.startsWith("HIGH"))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
+            Text(subtitle, color = secondaryText, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        }
+        Text("$count", color = accent, fontSize = 14.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun TierSignalMark(accent: Color, strong: Boolean) {
+    val heights = listOf(8.dp, 12.dp, 16.dp, 20.dp)
+    Row(
+        modifier = Modifier
+            .size(width = 34.dp, height = 30.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(accent.copy(alpha = 0.12f))
+            .padding(horizontal = 7.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        heights.forEachIndexed { index, height ->
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(if (strong || index == 0) height.coerceAtMost(20.dp) else 5.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(accent.copy(alpha = if (strong || index == 0) 1f else 0.35f)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmallFailureMark() {
+    Box(
+        modifier = Modifier
+            .size(13.dp)
+            .clip(CircleShape)
+            .background(Color(0xFFD64B52)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.width(7.dp).height(1.5.dp).rotate(45f).background(Color.White, RoundedCornerShape(2.dp)))
+        Box(Modifier.width(7.dp).height(1.5.dp).rotate(-45f).background(Color.White, RoundedCornerShape(2.dp)))
     }
 }
 

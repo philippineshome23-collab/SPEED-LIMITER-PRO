@@ -934,6 +934,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
         "↑ ${formatRate(upload)}    ↓ ${formatRate(download)}"
 
     private fun formatRate(bytesPerSecond: Long): String {
+        if (bytesPerSecond <= 0L) return "0 Kb/s"
         val value = bytesPerSecond.coerceAtLeast(0L) * 8.0
         return when {
             value >= 1_000_000.0 ->

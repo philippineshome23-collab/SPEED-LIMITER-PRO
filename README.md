@@ -27,12 +27,12 @@ scan starts two seconds after the previous scan completes while the page is open
 overlap. Choosing a row highlights a test target and labels
 the active VPN notification with that location; it does not route traffic through the test endpoint
 or boost cellular signal. These are public test endpoints, not MONOLABS VPN servers. The probes bind
-to a non-VPN underlying network. The catalog groups include four bonus, eight VIP, and eight PRO targets; these labels do not gate access.
+to a non-VPN underlying network.
 See
 [AWS's regional S3 endpoint list](https://docs.aws.amazon.com/general/latest/gr/s3.html) and
 [Ookla's server directory](https://bench.laset.com/servers.html).
 
-All 43 listed latency-test locations are available without ads or locks. The dashboard groups measured results into High speed / low latency (under 150 ms), Slow connection (150 ms and above), and Waiting for test when no measurement is available. Each row shows the actual measured latency in milliseconds; these labels describe TCP latency only, not download throughput or a faster VPN route. Selecting a location highlights the test target and labels the active VPN notification; it does not route traffic through the endpoint or boost cellular signal. These are latency-test targets, not VPN exit servers.
+All 43 listed latency-test locations are available without ads or locks. The dashboard groups measured results into High speed / low latency (under 150 ms), Slow connection (150 ms and above), and Waiting for test when no measurement is available. Each row shows the actual measured latency in milliseconds; these labels describe TCP latency only, not download throughput or a faster VPN route. Location rows stay in stable catalog order when measurements refresh, and a small drawn failure mark appears for a probe with no response; the two-second scan can clear it if the next probe succeeds. Selecting a location highlights the test target and labels the active VPN notification; selection does not automatically advance to another location or route traffic through the endpoint. These are latency-test targets, not VPN exit servers.
 
 While MONOLABS VPN is active, selected apps use the shared IPv4 AdGuard DNS resolver
 (`94.140.14.14`) across every server profile for AdGuard's default ad/tracker filtering. The resolver
