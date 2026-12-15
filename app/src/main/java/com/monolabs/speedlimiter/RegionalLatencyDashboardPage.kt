@@ -197,26 +197,6 @@ internal fun RegionalLatencyDashboardPage(
             }
         }
 
-        TierTotalCard(
-            label = "VIP SERVER",
-            available = VIP_LATENCY_TARGET_IDS.size,
-            total = VIP_LATENCY_TARGET_IDS.size,
-            color = Color(0xFF62F2FF),
-            cardColor = cardColor,
-            textColor = primaryText,
-            secondaryText = secondaryText,
-        )
-        TierTotalCard(
-            label = "PRO SERVER",
-            available = PRO_LATENCY_TARGET_IDS.size,
-            total = PRO_LATENCY_TARGET_IDS.size,
-            unlimited = true,
-            color = Color(0xFFFFD166),
-            cardColor = cardColor,
-            textColor = primaryText,
-            secondaryText = secondaryText,
-        )
-
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -236,37 +216,6 @@ internal fun RegionalLatencyDashboardPage(
                 textAlign = TextAlign.Center,
             )
         }
-    }
-}
-
-@Composable
-private fun TierTotalCard(
-    label: String,
-    available: Int,
-    total: Int,
-    unlimited: Boolean = false,
-    color: Color,
-    cardColor: Color,
-    textColor: Color,
-    secondaryText: Color,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
-            .background(cardColor)
-            .border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(15.dp))
-            .padding(horizontal = 15.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, color = textColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text(
-            if (unlimited) "$available / $total · UNLIMITED" else "$available / $total",
-            color = if (available == total) color else secondaryText,
-            fontSize = if (unlimited) 11.sp else 13.sp,
-            fontWeight = FontWeight.Black,
-        )
     }
 }
 
