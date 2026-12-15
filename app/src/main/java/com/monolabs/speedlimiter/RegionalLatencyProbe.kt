@@ -82,14 +82,7 @@ internal val REGIONAL_LATENCY_TARGETS = listOf(
 internal val BONUS_LATENCY_TARGET_IDS = setOf("au", "jp", "uk", "us")
 internal val VIP_LATENCY_TARGET_IDS = setOf("hk", "my", "id", "kr", "gt-ookla", "ar-ookla", "bw-ookla", "gh-ookla")
 internal val PRO_LATENCY_TARGET_IDS = setOf("za", "inh", "nz", "tw", "bo-ookla", "ps-ookla", "sa-ookla", "pk-ookla")
-internal val REWARDED_LATENCY_TARGET_IDS =
-    BONUS_LATENCY_TARGET_IDS + VIP_LATENCY_TARGET_IDS + PRO_LATENCY_TARGET_IDS
-internal const val BONUS_TARGET_ACCESS_DURATION_MS = 10_740_000L
-internal const val REWARDED_AD_COOLDOWN_MS = 20_000L
 internal const val REGIONAL_LATENCY_AUTO_REFRESH_MS = 2_000L
-
-internal fun bonusAccessSecondsRemaining(expiresAtMs: Long, nowMs: Long): Long =
-    if (expiresAtMs <= nowMs) 0L else (expiresAtMs - nowMs + 999L) / 1_000L
 
 /** Four blue bars <80ms, three green <150ms, two green <250ms, one red for higher, none unavailable. */
 internal fun latencyBarsFor(latencyMs: Long?): Int = when {

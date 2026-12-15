@@ -27,24 +27,12 @@ scan starts two seconds after the previous scan completes while the page is open
 overlap. Choosing a row highlights a test target and labels
 the active VPN notification with that location; it does not route traffic through the test endpoint
 or boost cellular signal. These are public test endpoints, not MONOLABS VPN servers. The probes bind
-to a non-VPN underlying network. Twenty targets are ad-gated: four bonus, eight VIP, and eight PRO.
+to a non-VPN underlying network. The catalog groups include four bonus, eight VIP, and eight PRO targets; these labels do not gate access.
 See
 [AWS's regional S3 endpoint list](https://docs.aws.amazon.com/general/latest/gr/s3.html) and
 [Ookla's server directory](https://bench.laset.com/servers.html).
 
-The Home page includes an AdMob rewarded-ad test flow. Five earned SDK reward callbacks unlock four
-bonus latency-test targets for 2 hours 59 minutes. Ten additional rewards unlock eight VIP targets,
-and fifteen more unlock eight PRO targets. Each earned ad extends temporary access by 2 hours 59
-minutes; the Home countdown updates once per second, uses days rather than year labels for long
-windows, and survives app restarts. After all 15 PRO rewards (30 total) are completed, all tiers stay
-unlocked permanently: the timer and expiry are removed and the Home card and PRO total show
-UNLIMITED. The dashboard lists locked locations without probing or inventing their IP/latency; VIP
-and PRO counters show unlocked/total targets. A 20-second cooldown after each closed ad reduces
-repeated taps. These are latency-test locations, not VPN exit servers or faster VPN routes. This
-checkout uses Google's official test App ID and rewarded-ad unit, which never generate production ad
-revenue. Replace both with IDs from the publisher's AdMob account and complete relevant
-consent/privacy setup before a production release. Ad duration is supplied by AdMob and is not
-guaranteed to be exactly 30 seconds.
+All 43 listed latency-test locations are available without ads or locks. VIP and PRO group totals remain informational catalog counts. Selecting a location highlights the test target and labels the active VPN notification; it does not route traffic through the endpoint or boost cellular signal. These are latency-test targets, not VPN exit servers or faster VPN routes.
 
 While MONOLABS VPN is active, selected apps use the shared IPv4 AdGuard DNS resolver
 (`94.140.14.14`) across every server profile for AdGuard's default ad/tracker filtering. The resolver

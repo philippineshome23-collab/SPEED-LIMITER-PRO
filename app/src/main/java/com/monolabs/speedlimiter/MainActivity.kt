@@ -84,13 +84,6 @@ import com.alphynia.pakomo.data.InstalledAppCatalog
 import com.alphynia.pakomo.data.PakomoPreferences
 import com.alphynia.pakomo.forwarding.FlowLog
 import com.alphynia.pakomo.vpn.VpnServiceController
-import com.google.android.gms.ads.AdError
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.FullScreenContentCallback
-import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.MobileAds
-import com.google.android.gms.ads.rewarded.RewardedAd
-import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -129,8 +122,6 @@ private enum class MonoLabsPage {
     REGIONAL_LATENCY_DASHBOARD,
     LOGS,
 }
-
-private const val GOOGLE_TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -178,9 +169,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     val limitPreferences = remember {
         context.getSharedPreferences("monolabs_limits", android.content.Context.MODE_PRIVATE)
     }
-    val rewardPreferences = remember {
-        context.getSharedPreferences("monolabs_rewarded_unlock", Context.MODE_PRIVATE)
-    }
     var download by remember { mutableStateOf(limitPreferences.getString("download", "5") ?: "5") }
     var upload by remember { mutableStateOf(limitPreferences.getString("upload", "5") ?: "5") }
     var downloadUnit by remember {
@@ -212,19 +200,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         mutableStateOf(uiPreferences.getString("selected_latency_target_id", "sg") ?: "sg")
     }
     var showAllLatencyTargets by remember { mutableStateOf(false) }
-    var bonusTargetsExpireAtMs by remember {
-        mutableStateOf(rewardPreferences.getLong("bonus_targets_expire_at_ms", 0L))
-    }
-    var bonusTimeLeftSeconds by remember { mutableStateOf(0L) }
-    var rewardedAdsCompleted by remember {
-        mutableStateOf(rewardPreferences.getInt("rewarded_ads_completed", 0))
-    }
-    var adCooldownUntilMs by remember {
-        mutableStateOf(rewardPreferences.getLong("next_rewarded_ad_at_ms", 0L))
-    }
-    var adCooldownLeftSeconds by remember { mutableStateOf(0L) }
-    var rewardedAd by remember { mutableStateOf<RewardedAd?>(null) }
-    var rewardedAdLoading by remember { mutableStateOf(true) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
     var cellularError by remember { mutableStateOf<String?>(null) }
     SideEffect { MonoLabsUi.darkMode = darkMode }
@@ -247,26 +222,11 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     val running = runtime.stage == EngineStage.FORWARDING ||
         runtime.stage == EngineStage.STARTING
-    val unlimitedProAccess = rewardAccessIsUnlimited(rewardedAdsCompleted)
-    val bonusTargetsUnlocked = bonusTimeLeftSeconds > 0L || unlimitedProAccess
-    val bonusTargetsAvailable = bonusTargetsUnlocked && rewardedAdsCompleted >= 5
-    val vipTargetsUnlocked = bonusTargetsUnlocked && rewardedAdsCompleted >= 15
-    val proTargetsUnlocked = bonusTargetsUnlocked && rewardedAdsCompleted >= 30
-    val availableRegionalTargets = remember(bonusTargetsUnlocked, rewardedAdsCompleted) {
-        REGIONAL_LATENCY_TARGETS.filter { target ->
-            when {
-                target.id in BONUS_LATENCY_TARGET_IDS -> bonusTargetsAvailable
-                target.id in VIP_LATENCY_TARGET_IDS -> vipTargetsUnlocked
-                target.id in PRO_LATENCY_TARGET_IDS -> proTargetsUnlocked
-                else -> true
-            }
-        }
-    }
+    val availableRegionalTargets = REGIONAL_LATENCY_TARGETS
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val usageRows = remember(usageTotals, appLabels) { summarizeAppTraffic(usageTotals, appLabels) }
     val usageTotalBytes = usageRows.sumOf(AppTrafficUsage::totalBytes)
     val maxAppUsage = usageRows.maxOfOrNull(AppTrafficUsage::totalBytes) ?: 0L
-    val rewardProgress = rewardAdTierProgress(rewardedAdsCompleted)
 
     fun addLog(message: String) {
         val timestamp = java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -301,127 +261,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         limitPreferences.edit().putString(key, value).apply()
         limitsDirty = true
         error = null
-    }
-
-    fun loadRewardedAd() {
-        if (unlimitedProAccess || rewardedAd != null || rewardedAdLoading) return
-        rewardedAdLoading = true
-        RewardedAd.load(
-            activity,
-            GOOGLE_TEST_REWARDED_AD_UNIT_ID,
-            AdRequest.Builder().build(),
-            object : RewardedAdLoadCallback() {
-                override fun onAdLoaded(ad: RewardedAd) {
-                    rewardedAd = ad
-                    rewardedAdLoading = false
-                }
-
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    rewardedAd = null
-                    rewardedAdLoading = false
-                }
-            },
-        )
-    }
-
-    fun showRewardedAd() {
-        val ad = rewardedAd
-        if (ad == null) {
-            loadRewardedAd()
-            return
-        }
-
-        rewardedAd = null
-        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() {
-                adCooldownUntilMs = System.currentTimeMillis() + REWARDED_AD_COOLDOWN_MS
-                rewardPreferences.edit().putLong("next_rewarded_ad_at_ms", adCooldownUntilMs).apply()
-                loadRewardedAd()
-            }
-
-            override fun onAdFailedToShowFullScreenContent(adError: AdError) {
-                loadRewardedAd()
-            }
-        }
-        ad.show(activity) {
-            rewardedAdsCompleted += 1
-            rewardPreferences.edit().putInt("rewarded_ads_completed", rewardedAdsCompleted).apply()
-            val progress = rewardAdTierProgress(rewardedAdsCompleted)
-            addLog(
-                if (rewardedAdsCompleted == 5) "BONUS 5/5"
-                else "${progress.label} ${progress.completed}/${progress.required}",
-            )
-            if (rewardedAdsCompleted < 5) return@show
-            if (rewardAccessIsUnlimited(rewardedAdsCompleted)) {
-                bonusTargetsExpireAtMs = 0L
-                bonusTimeLeftSeconds = 0L
-                rewardPreferences.edit().remove("bonus_targets_expire_at_ms").apply()
-                addLog("PRO 15/15 · UNLIMITED ACCESS")
-                return@show
-            }
-            val now = System.currentTimeMillis()
-            val newExpiry = maxOf(now, bonusTargetsExpireAtMs) + BONUS_TARGET_ACCESS_DURATION_MS
-            rewardPreferences.edit().putLong("bonus_targets_expire_at_ms", newExpiry).apply()
-            bonusTargetsExpireAtMs = newExpiry
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            suspendCancellableCoroutine { continuation ->
-                MobileAds.initialize(activity.applicationContext) {
-                    if (continuation.isActive) continuation.resume(Unit)
-                }
-            }
-        }
-        rewardedAdLoading = false
-        loadRewardedAd()
-    }
-
-    LaunchedEffect(bonusTargetsExpireAtMs, rewardedAdsCompleted) {
-        if (rewardAccessIsUnlimited(rewardedAdsCompleted)) {
-            bonusTimeLeftSeconds = 0L
-            rewardPreferences.edit().remove("bonus_targets_expire_at_ms").apply()
-            if (bonusTargetsExpireAtMs != 0L) bonusTargetsExpireAtMs = 0L
-            return@LaunchedEffect
-        }
-        if (bonusTargetsExpireAtMs <= 0L) {
-            bonusTimeLeftSeconds = 0L
-            return@LaunchedEffect
-        }
-        while (true) {
-            val secondsLeft = bonusAccessSecondsRemaining(
-                bonusTargetsExpireAtMs,
-                System.currentTimeMillis(),
-            )
-            if (secondsLeft == 0L) {
-                bonusTimeLeftSeconds = 0L
-                rewardPreferences.edit().remove("bonus_targets_expire_at_ms").apply()
-                bonusTargetsExpireAtMs = 0L
-                break
-            }
-            bonusTimeLeftSeconds = secondsLeft
-            delay(1_000L)
-        }
-    }
-
-    LaunchedEffect(adCooldownUntilMs) {
-        while (true) {
-            val secondsLeft = bonusAccessSecondsRemaining(adCooldownUntilMs, System.currentTimeMillis())
-            if (secondsLeft == 0L) {
-                adCooldownLeftSeconds = 0L
-                rewardPreferences.edit().remove("next_rewarded_ad_at_ms").apply()
-                break
-            }
-            adCooldownLeftSeconds = secondsLeft
-            delay(1_000L)
-        }
-    }
-
-    LaunchedEffect(bonusTargetsUnlocked, rewardedAdsCompleted) {
-        if (availableRegionalTargets.none { it.id == selectedLatencyTargetId }) {
-            selectedLatencyTargetId = "sg"
-        }
     }
 
     LaunchedEffect(Unit) {
@@ -705,22 +544,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 )
             }
             item {
-                RewardedUnlockCard(
-                secondsLeft = bonusTimeLeftSeconds,
-                tier = rewardProgress.label,
-                tierCompleted = rewardProgress.completed,
-                tierRequired = rewardProgress.required,
-                unlimited = unlimitedProAccess,
-                cooldownSeconds = adCooldownLeftSeconds,
-                    adReady = rewardedAd != null,
-                    adLoading = rewardedAdLoading,
-                    onClick = {
-                        if (adCooldownLeftSeconds > 0L) Unit
-                        else if (rewardedAd != null) showRewardedAd() else loadRewardedAd()
-                    },
-                )
-            }
-            item {
                 OutlinedTextField(
                     value = query,
                     onValueChange = {
@@ -914,8 +737,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 RegionalLatencyDashboardPage(
                     results = regionalLatencyResults,
                     targets = REGIONAL_LATENCY_TARGETS,
-                    unlockedTargetIds = availableRegionalTargets.mapTo(linkedSetOf()) { it.id },
-                    showProTargets = rewardedAdsCompleted >= 15,
                     isRefreshing = regionalLatencyRefreshing,
                     lastUpdatedAtMs = regionalLatencyLastUpdatedMs,
                     selectedTargetId = selectedLatencyTargetId,
@@ -923,7 +744,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     darkMode = darkMode,
                     onRefresh = { regionalLatencyRefreshToken += 1 },
                     onToggleShowAll = { showAllLatencyTargets = !showAllLatencyTargets },
-                    onLockedTargetClick = { page = MonoLabsPage.HOME },
                     onSelectTarget = {
                         selectedLatencyTargetId = it
                         val target = REGIONAL_LATENCY_TARGETS.firstOrNull { item -> item.id == it }
@@ -963,98 +783,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             currentPage = page,
             onNavigate = { page = it },
         )
-    }
-}
-
-@Composable
-private fun RewardedUnlockCard(
-    secondsLeft: Long,
-    tier: String,
-    tierCompleted: Int,
-    tierRequired: Int,
-    unlimited: Boolean,
-    cooldownSeconds: Long,
-    adReady: Boolean,
-    adLoading: Boolean,
-    onClick: () -> Unit,
-) {
-    val active = secondsLeft > 0L && !unlimited
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(10.dp, RoundedCornerShape(22.dp))
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF173C42), Color(0xFF20282C))))
-            .border(1.dp, Color(0xFF00C4D8).copy(alpha = 0.55f), RoundedCornerShape(22.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
-        Text(
-            "LOCATION ACCESS",
-            color = Cyan,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 0.8.sp,
-        )
-        if (unlimited) {
-            Text(
-                "UNLIMITED",
-                color = PrimaryText,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.2.sp,
-            )
-        } else if (active) {
-            Text(
-                formatRewardAccessTime(secondsLeft),
-                color = PrimaryText,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.2.sp,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(tier, color = PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Column(horizontalAlignment = Alignment.End) {
-                Text("$tierCompleted/$tierRequired", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Black)
-                if (unlimited) {
-                    Text("UNLIMITED", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Black)
-                }
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .shadow(5.dp, RoundedCornerShape(15.dp))
-                .clip(RoundedCornerShape(15.dp))
-                .background(
-                    if (adLoading || cooldownSeconds > 0L) Brush.verticalGradient(listOf(Color(0xFF364247), Color(0xFF364247)))
-                    else Brush.verticalGradient(listOf(Color(0xFF62F2FF), Color(0xFF00A9BC)))
-                )
-                .clickable(enabled = !unlimited && !adLoading && cooldownSeconds <= 0L, onClick = onClick)
-                .padding(vertical = 13.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                when {
-                    unlimited -> "UNLIMITED ACCESS"
-                    adLoading -> "LOADING VIDEO…"
-                    cooldownSeconds > 0L -> "NEXT AD IN ${cooldownSeconds}s"
-                    active && adReady -> "WATCH AD"
-                    active -> "LOAD VIDEO"
-                    adReady -> "WATCH AD"
-                    else -> "RETRY AD"
-                },
-                color = if (adLoading) SecondaryText else Color.Black,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.5.sp,
-            )
-        }
     }
 }
 

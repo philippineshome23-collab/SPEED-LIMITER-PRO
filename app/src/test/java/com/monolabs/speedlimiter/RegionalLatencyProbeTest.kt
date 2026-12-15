@@ -1,7 +1,6 @@
 package com.monolabs.speedlimiter
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,37 +23,6 @@ class RegionalLatencyProbeTest {
     @Test
     fun unavailableProbeShowsNoFabricatedStrengthBars() {
         assertEquals(0, latencyBarsFor(null))
-    }
-
-    @Test
-    fun rewardedAccessLastsExactlyTwoHoursAndFiftyNineMinutes() {
-        assertEquals(10_740_000L, BONUS_TARGET_ACCESS_DURATION_MS)
-        assertEquals(10_740L, bonusAccessSecondsRemaining(BONUS_TARGET_ACCESS_DURATION_MS, 0L))
-    }
-
-    @Test
-    fun rewardedAccessCountdownRoundsUpAndExpiresAtDeadline() {
-        assertEquals(2L, bonusAccessSecondsRemaining(2_000L, 1L))
-        assertEquals(1L, bonusAccessSecondsRemaining(1_001L, 1L))
-        assertEquals(0L, bonusAccessSecondsRemaining(1_000L, 1_000L))
-        assertEquals(0L, bonusAccessSecondsRemaining(500L, 1_000L))
-    }
-
-    @Test
-    fun bonusVipAndProTargetsAreRewardGatedAndDistinct() {
-        assertEquals(4, BONUS_LATENCY_TARGET_IDS.size)
-        assertEquals(8, VIP_LATENCY_TARGET_IDS.size)
-        assertEquals(8, PRO_LATENCY_TARGET_IDS.size)
-        assertEquals(20, REWARDED_LATENCY_TARGET_IDS.size)
-        assertEquals(20, (BONUS_LATENCY_TARGET_IDS + VIP_LATENCY_TARGET_IDS + PRO_LATENCY_TARGET_IDS).size)
-        assertTrue(REGIONAL_LATENCY_TARGETS.map { it.id }.containsAll(REWARDED_LATENCY_TARGET_IDS))
-        assertFalse("sg" in REWARDED_LATENCY_TARGET_IDS)
-    }
-
-    @Test
-    fun adCooldownIsTwentySeconds() {
-        assertEquals(20_000L, REWARDED_AD_COOLDOWN_MS)
-        assertEquals(20L, bonusAccessSecondsRemaining(REWARDED_AD_COOLDOWN_MS, 0L))
     }
 
     @Test

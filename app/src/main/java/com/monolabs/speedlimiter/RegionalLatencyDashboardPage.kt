@@ -37,8 +37,6 @@ import java.util.Locale
 internal fun RegionalLatencyDashboardPage(
     results: Map<String, RegionalLatencyResult>,
     targets: List<RegionalLatencyTarget>,
-    unlockedTargetIds: Set<String>,
-    showProTargets: Boolean,
     isRefreshing: Boolean,
     lastUpdatedAtMs: Long?,
     selectedTargetId: String,
@@ -47,7 +45,6 @@ internal fun RegionalLatencyDashboardPage(
     onRefresh: () -> Unit,
     onToggleShowAll: () -> Unit,
     onSelectTarget: (String) -> Unit,
-    onLockedTargetClick: () -> Unit,
 ) {
     val cardColor = if (darkMode) Color(0xFF20282C) else Color.White
     val primaryText = if (darkMode) Color.White else Color(0xFF172126)
@@ -63,9 +60,7 @@ internal fun RegionalLatencyDashboardPage(
             )
         }
     }
-    val unlockedTargets = orderedTargets.filter { it.id in unlockedTargetIds }
-    val lockedTargets = orderedTargets.filter { it.id !in unlockedTargetIds }
-    val visibleTargets = if (showAllTargets) orderedTargets else unlockedTargets.take(6) + lockedTargets
+    val visibleTargets = if (showAllTargets) orderedTargets else orderedTargets.take(6)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -86,7 +81,7 @@ internal fun RegionalLatencyDashboardPage(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("${unlockedTargets.size} LOCATIONS", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("${orderedTargets.size} LOCATIONS", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("AUTO REFRESH · 2s BETWEEN SCANS", color = secondaryText, fontSize = 9.sp)
             }
             Box(
@@ -108,15 +103,8 @@ internal fun RegionalLatencyDashboardPage(
             )
         }
         visibleTargets.forEach { target ->
-            val isUnlocked = target.id in unlockedTargetIds
-            val tierName = when (target.id) {
-                in BONUS_LATENCY_TARGET_IDS -> "BONUS"
-                in VIP_LATENCY_TARGET_IDS -> "VIP"
-                in PRO_LATENCY_TARGET_IDS -> "PRO"
-                else -> ""
-            }
             val result = results[target.id]
-            val latency = if (isUnlocked) result?.latencyMs else null
+            val latency = result?.latencyMs
             val signalColor = when {
                 latency == null -> secondaryText
                 latency < 80L -> Color(0xFF4285FF)
@@ -138,7 +126,7 @@ internal fun RegionalLatencyDashboardPage(
                         color = if (target.id == selectedTargetId) accent else Color(0xFF39464B),
                         shape = RoundedCornerShape(19.dp),
                     )
-                    .clickable { if (isUnlocked) onSelectTarget(target.id) else onLockedTargetClick() }
+                    .clickable { onSelectTarget(target.id) }
                     .padding(horizontal = 13.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -151,7 +139,7 @@ internal fun RegionalLatencyDashboardPage(
                         .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(if (isUnlocked) target.flag else "🔒", fontSize = 25.sp)
+                    Text(target.flag, fontSize = 25.sp)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(
@@ -167,8 +155,8 @@ internal fun RegionalLatencyDashboardPage(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        if (isUnlocked) "IP · ${result?.ipAddress ?: "—"}" else "LOCKED · $tierName SERVER",
-                        color = if (isUnlocked) accent else secondaryText,
+                        "IP · ${result?.ipAddress ?: "—"}",
+                        color = accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -178,7 +166,7 @@ internal fun RegionalLatencyDashboardPage(
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        if (isUnlocked) latency?.let { "$it ms" } ?: "— ms" else "WATCH AD",
+                        latency?.let { "$it ms" } ?: "— ms",
                         color = signalColor,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -191,26 +179,23 @@ internal fun RegionalLatencyDashboardPage(
 
         TierTotalCard(
             label = "VIP SERVER",
-            unlocked = VIP_LATENCY_TARGET_IDS.count { it in unlockedTargetIds },
+            available = VIP_LATENCY_TARGET_IDS.size,
             total = VIP_LATENCY_TARGET_IDS.size,
             color = Color(0xFF62F2FF),
             cardColor = cardColor,
             textColor = primaryText,
             secondaryText = secondaryText,
         )
-        if (showProTargets || PRO_LATENCY_TARGET_IDS.any { it !in unlockedTargetIds }) {
-            val unlockedProCount = PRO_LATENCY_TARGET_IDS.count { it in unlockedTargetIds }
-            TierTotalCard(
-                label = "PRO SERVER",
-                unlocked = unlockedProCount,
-                total = PRO_LATENCY_TARGET_IDS.size,
-                unlimited = unlockedProCount == PRO_LATENCY_TARGET_IDS.size,
-                color = Color(0xFFFFD166),
-                cardColor = cardColor,
-                textColor = primaryText,
-                secondaryText = secondaryText,
-            )
-        }
+        TierTotalCard(
+            label = "PRO SERVER",
+            available = PRO_LATENCY_TARGET_IDS.size,
+            total = PRO_LATENCY_TARGET_IDS.size,
+            unlimited = true,
+            color = Color(0xFFFFD166),
+            cardColor = cardColor,
+            textColor = primaryText,
+            secondaryText = secondaryText,
+        )
 
         Box(
             modifier = Modifier
@@ -237,7 +222,7 @@ internal fun RegionalLatencyDashboardPage(
 @Composable
 private fun TierTotalCard(
     label: String,
-    unlocked: Int,
+    available: Int,
     total: Int,
     unlimited: Boolean = false,
     color: Color,
@@ -257,8 +242,8 @@ private fun TierTotalCard(
     ) {
         Text(label, color = textColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Text(
-            if (unlimited) "$unlocked / $total · UNLIMITED" else "$unlocked / $total",
-            color = if (unlocked == total) color else secondaryText,
+            if (unlimited) "$available / $total · UNLIMITED" else "$available / $total",
+            color = if (available == total) color else secondaryText,
             fontSize = if (unlimited) 11.sp else 13.sp,
             fontWeight = FontWeight.Black,
         )
