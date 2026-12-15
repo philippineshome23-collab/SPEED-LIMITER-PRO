@@ -12,6 +12,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -56,7 +63,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +83,8 @@ import com.alphynia.pakomo.data.PakomoPreferences
 import com.alphynia.pakomo.forwarding.FlowLog
 import com.alphynia.pakomo.vpn.VpnServiceController
 import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -156,6 +167,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var speedTestRunning by remember { mutableStateOf(false) }
     var speedTestProgress by remember { mutableStateOf(0) }
     var speedTestResult by remember { mutableStateOf<String?>(null) }
+    var speedTestPingMs by remember { mutableStateOf<Long?>(null) }
+    var speedTestDownload by remember { mutableStateOf<String?>(null) }
+    var speedTestUpload by remember { mutableStateOf<String?>(null) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
     var cellularError by remember { mutableStateOf<String?>(null) }
     val hasCellularPermissions =
@@ -259,6 +273,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             speedTestRunning = false
             return@LaunchedEffect
         }
+        speedTestPingMs = withContext(Dispatchers.IO) { measurePingMs() }
         var downloadSum = 0L
         var uploadSum = 0L
         repeat(10) { second ->
@@ -268,9 +283,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             uploadSum += stats.uploadBytesPerSecond
             speedTestProgress = second + 1
         }
-        speedTestResult =
-            "Average observed tunnel traffic: ${formatBitsPerSecond(downloadSum / 10)} down, " +
-                "${formatBitsPerSecond(uploadSum / 10)} up."
+        speedTestDownload = formatBitsPerSecond(downloadSum / 10)
+        speedTestUpload = formatBitsPerSecond(uploadSum / 10)
+        speedTestResult = "Average observed traffic over 10 seconds."
         speedTestRunning = false
     }
 
@@ -574,9 +589,15 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     measuring = speedTestRunning,
                     progress = speedTestProgress,
                     result = speedTestResult,
+                    pingMs = speedTestPingMs,
+                    download = speedTestDownload,
+                    upload = speedTestUpload,
                     onStart = {
                         speedTestProgress = 0
                         speedTestResult = null
+                        speedTestPingMs = null
+                        speedTestDownload = null
+                        speedTestUpload = null
                         speedTestRunning = true
                     },
                 )
@@ -739,32 +760,91 @@ private fun SpeedTestPage(
     measuring: Boolean,
     progress: Int,
     result: String?,
+    pingMs: Long?,
+    download: String?,
+    upload: String?,
     onStart: () -> Unit,
 ) {
+    val transition = rememberInfiniteTransition(label = "speed-test-gauge")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1_400, easing = LinearEasing)),
+        label = "gauge-rotation",
+    )
+    val gaugeProgress = when {
+        measuring -> (progress / 10f).coerceIn(0.08f, 1f)
+        download != null || upload != null -> 1f
+        else -> 0.18f
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("LIVE SPEED TEST", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("SPEED TEST", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Measures real traffic currently passing through MONOLABS. It does not download test files or consume extra data. Open a selected app (for example Facebook Lite) during the 10-second sample.",
+            "Ookla-style live test. Ping is measured first, then MONOLABS observes traffic from selected apps for 10 seconds.",
             color = SecondaryText,
             fontSize = 13.sp,
         )
         if (!running) {
-            Text("Start MONOLABS first. This is a live-throughput sample, not a carrier line-speed benchmark.", color = SecondaryText)
+            Text("Start MONOLABS first, then open a selected app to generate traffic.", color = SecondaryText)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(282.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .padding(22.dp),
+            ) {
+                val stroke = Stroke(width = 22f, cap = StrokeCap.Round)
+                drawArc(
+                    color = Field,
+                    startAngle = -230f,
+                    sweepAngle = 280f,
+                    useCenter = false,
+                    style = stroke,
+                )
+                drawArc(
+                    color = if (measuring) Cyan else Color(0xFF39D98A),
+                    startAngle = -230f + if (measuring) rotation else 0f,
+                    sweepAngle = 280f * gaugeProgress,
+                    useCenter = false,
+                    style = stroke,
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("PING", color = SecondaryText, fontSize = 12.sp, letterSpacing = 2.sp)
+                Text(
+                    pingMs?.let { "$it" } ?: "—",
+                    color = Color.White,
+                    fontSize = 48.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text("ms", color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (measuring) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("TESTING", color = SecondaryText, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                }
+            }
         }
         if (measuring) {
-            androidx.compose.material3.LinearProgressIndicator(
-                progress = { progress / 10f },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                color = Cyan,
-                trackColor = Field,
-            )
-            Text("Measuring… $progress / 10 seconds", color = Color.White)
+            Text("Measuring traffic… $progress / 10 seconds", color = Color.White)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SpeedResultCard("DOWNLOAD", download ?: "—", Cyan, Modifier.weight(1f))
+            SpeedResultCard("UPLOAD", upload ?: "—", Color(0xFF59D6AA), Modifier.weight(1f))
         }
         if (result != null) {
-            Text(result, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(result, color = SecondaryText, fontSize = 12.sp)
         }
         Box(
             modifier = Modifier
@@ -776,11 +856,30 @@ private fun SpeedTestPage(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (measuring) "TEST RUNNING" else "MEASURE CURRENT TRAFFIC",
+                if (measuring) "TEST RUNNING" else "START SPEED TEST",
                 color = if (running && !measuring) Color.Black else SecondaryText,
                 fontWeight = FontWeight.Bold,
             )
         }
+    }
+}
+
+@Composable
+private fun SpeedResultCard(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Card)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+    ) {
+        Text(label, color = SecondaryText, fontSize = 9.sp, letterSpacing = 1.1.sp)
+        Spacer(Modifier.height(5.dp))
+        Text(value, color = color, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -1380,4 +1479,26 @@ private fun formatBitsPerSecond(bytesPerSecond: Long): String {
             String.format(Locale.US, "%.0f Kb/s", bitsPerSecond / 1_000.0)
         else -> String.format(Locale.US, "%.0f b/s", bitsPerSecond)
     }
+}
+
+/**
+ * Measures connection latency to Cloudflare's public endpoint. Android apps cannot
+ * reliably send raw ICMP from every network, so this uses a short TCP connect and
+ * presents the result as the app's practical ping/latency reading.
+ */
+private fun measurePingMs(): Long? {
+    val samples = buildList {
+        repeat(3) {
+            val startedAt = System.nanoTime()
+            try {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress("1.1.1.1", 443), 1_500)
+                }
+                add((System.nanoTime() - startedAt) / 1_000_000L)
+            } catch (_: IOException) {
+                // A blocked TCP probe should not crash the speed test; try the next sample.
+            }
+        }
+    }
+    return samples.takeIf { it.isNotEmpty() }?.average()?.toLong()
 }
