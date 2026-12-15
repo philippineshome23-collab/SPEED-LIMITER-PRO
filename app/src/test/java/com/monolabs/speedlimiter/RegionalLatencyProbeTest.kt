@@ -38,10 +38,10 @@ class RegionalLatencyProbeTest {
     }
 
     @Test
-    fun dashboardCatalogContainsThirtyFourAwsRegionsPhilippinesAndEightNewOoklaLocations() {
-        assertEquals(62, REGIONAL_LATENCY_TARGETS.size)
-        assertEquals(62, REGIONAL_LATENCY_TARGETS.map { it.regionCode }.toSet().size)
-        assertEquals(62, REGIONAL_LATENCY_TARGETS.map { it.hostname }.toSet().size)
+    fun dashboardCatalogContainsExpandedPublicLatencyLocations() {
+        assertEquals(77, REGIONAL_LATENCY_TARGETS.size)
+        assertEquals(77, REGIONAL_LATENCY_TARGETS.map { it.regionCode }.toSet().size)
+        assertEquals(77, REGIONAL_LATENCY_TARGETS.map { it.hostname }.toSet().size)
         assertTrue(REGIONAL_LATENCY_TARGETS.all { it.country.isNotBlank() && it.city.isNotBlank() && it.flag.isNotBlank() })
         val philippines = REGIONAL_LATENCY_TARGETS.single { it.id == "ph" }
         assertEquals("Makati", philippines.city)

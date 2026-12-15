@@ -13,7 +13,9 @@ attributed by MONOLABS during the current VPN session; they are not historical d
 reports.
 
 The menu includes a real network speed test that measures latency, download, and upload using
-short controlled network transfers. It works independently of the VPN mode on Wi-Fi or mobile
+cache-busted transfers through Cloudflare's public `speed.cloudflare.com` endpoints. Download and
+upload samples use larger controlled payloads, live progress updates, and HTTP response validation
+to reduce cached or incomplete readings. It works independently of the VPN mode on Wi-Fi or mobile
 data. SIM/carrier and signal-strength details use Android's phone/location data when available,
 with TelephonyManager and Wi-Fi RSSI fallbacks when the primary cell-info list is empty. Android
 does not expose a reliable cell-tower distance to this app, and Android controls its VPN status
@@ -32,7 +34,7 @@ See
 [AWS's regional S3 endpoint list](https://docs.aws.amazon.com/general/latest/gr/s3.html) and
 [Ookla's server directory](https://bench.laset.com/servers.html).
 
-All 62 listed latency-test locations are available without ads or locks. The dashboard shows one flat
+All 77 listed latency-test locations are available without ads or locks. The dashboard shows one flat
 location list and a Waiting-for-test state when no measurement is available. Every location row shows
 its measured latency in milliseconds and signal bars derived from that latency. These are TCP latency
 indicators, not download-throughput readings or a faster VPN route. Location rows stay in stable

@@ -1924,12 +1924,14 @@ private fun formatLiveSpeedReadout(megabitsPerSecond: Double): Pair<String, Stri
 
 private suspend fun measureDownloadMbps(onProgress: suspend (Double) -> Unit): Double? =
     withContext(Dispatchers.IO) {
-        val connection = (URL("https://speed.cloudflare.com/__down?bytes=10000000").openConnection() as HttpURLConnection)
+        val cacheBust = System.nanoTime()
+        val connection = (URL("https://speed.cloudflare.com/__down?bytes=25000000&cacheBust=$cacheBust").openConnection() as HttpURLConnection)
         try {
-            connection.connectTimeout = 5_000
-            connection.readTimeout = 2_000
+            connection.connectTimeout = 6_000
+            connection.readTimeout = 4_000
             connection.useCaches = false
             connection.setRequestProperty("Cache-Control", "no-cache")
+            connection.setRequestProperty("Accept-Encoding", "identity")
             val startedAt = System.nanoTime()
             var lastUpdateAt = startedAt
             var bytes = 0L
@@ -1940,7 +1942,7 @@ private suspend fun measureDownloadMbps(onProgress: suspend (Double) -> Unit): D
                     if (count < 0) break
                     bytes += count
                     val now = System.nanoTime()
-                    if (now - lastUpdateAt >= 150_000_000L) {
+                    if (now - lastUpdateAt >= 100_000_000L) {
                         val seconds = (now - startedAt) / 1_000_000_000.0
                         if (seconds > 0.0) onProgress(bytes * 8.0 / seconds / 1_000_000.0)
                         lastUpdateAt = now
@@ -1949,7 +1951,7 @@ private suspend fun measureDownloadMbps(onProgress: suspend (Double) -> Unit): D
             }
             val seconds = (System.nanoTime() - startedAt) / 1_000_000_000.0
             val result = (bytes * 8.0 / seconds / 1_000_000.0)
-                .takeIf { bytes > 0L && seconds > 0.0 }
+                .takeIf { bytes >= 128 * 1024L && seconds > 0.0 }
             if (result != null) onProgress(result)
             result
         } catch (_: IOException) {
@@ -1961,11 +1963,12 @@ private suspend fun measureDownloadMbps(onProgress: suspend (Double) -> Unit): D
 
 private suspend fun measureUploadMbps(onProgress: suspend (Double) -> Unit): Double? =
     withContext(Dispatchers.IO) {
-        val payload = ByteArray(2_000_000)
-        val connection = (URL("https://speed.cloudflare.com/__up").openConnection() as HttpURLConnection)
+        val payload = ByteArray(5_000_000)
+        val cacheBust = System.nanoTime()
+        val connection = (URL("https://speed.cloudflare.com/__up?cacheBust=$cacheBust").openConnection() as HttpURLConnection)
         try {
-            connection.connectTimeout = 5_000
-            connection.readTimeout = 3_000
+            connection.connectTimeout = 6_000
+            connection.readTimeout = 5_000
             connection.doOutput = true
             connection.requestMethod = "POST"
             connection.useCaches = false
@@ -1979,7 +1982,7 @@ private suspend fun measureUploadMbps(onProgress: suspend (Double) -> Unit): Dou
                     output.write(payload, sentBytes, count)
                     sentBytes += count
                     val now = System.nanoTime()
-                    if (now - lastUpdateAt >= 150_000_000L) {
+                    if (now - lastUpdateAt >= 100_000_000L) {
                         val seconds = (now - startedAt) / 1_000_000_000.0
                         if (seconds > 0.0) onProgress(sentBytes * 8.0 / seconds / 1_000_000.0)
                         lastUpdateAt = now
@@ -1991,8 +1994,7 @@ private suspend fun measureUploadMbps(onProgress: suspend (Double) -> Unit): Dou
             val result = (sentBytes * 8.0 / transferSeconds / 1_000_000.0)
                 .takeIf { sentBytes > 0 && transferSeconds > 0.0 }
             if (result != null) onProgress(result)
-            connection.responseCode
-            result
+            result.takeIf { connection.responseCode in 200..299 }
         } catch (_: IOException) {
             null
         } finally {
