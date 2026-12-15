@@ -195,6 +195,17 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var regionalLatencyRefreshToken by remember { mutableStateOf(0) }
     var selectedLatencyTargetId by remember { mutableStateOf("sg") }
     var showAllLatencyTargets by remember { mutableStateOf(false) }
+    val serverPreferences = remember {
+        context.getSharedPreferences("monolabs_server_access", Context.MODE_PRIVATE)
+    }
+    var unlockedCountryIds by remember {
+        mutableStateOf(serverPreferences.getStringSet("unlocked_countries", emptySet()).orEmpty())
+    }
+    var adCooldownSeconds by remember {
+        mutableStateOf(0)
+    }
+    var adInProgressCountryId by remember { mutableStateOf<String?>(null) }
+    var adPlaybackSeconds by remember { mutableStateOf(0) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
     var cellularError by remember { mutableStateOf<String?>(null) }
     SideEffect { MonoLabsUi.darkMode = darkMode }
@@ -262,6 +273,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         preferences.writeSelectedPackages(emptySet())
         limitPreferences.edit().clear().apply()
         uiPreferences.edit().clear().apply()
+        serverPreferences.edit().clear().apply()
         connectionLogs.clear()
         selectedPackages = emptySet()
         apps = apps.map { it.copy(isSelected = false) }
@@ -273,6 +285,33 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         page = MonoLabsPage.HOME
         error = null
         exportMessage = null
+        unlockedCountryIds = emptySet()
+        adCooldownSeconds = 0
+        adInProgressCountryId = null
+        adPlaybackSeconds = 0
+    }
+
+    fun watchAdForCountry(countryId: String) {
+        if (adCooldownSeconds > 0 || adInProgressCountryId != null || countryId in unlockedCountryIds) return
+        adInProgressCountryId = countryId
+        adPlaybackSeconds = 10
+        scope.launch {
+            repeat(10) {
+                delay(1_000)
+                adPlaybackSeconds = 9 - it
+            }
+            val updated = unlockedCountryIds + countryId
+            unlockedCountryIds = updated
+            serverPreferences.edit().putStringSet("unlocked_countries", updated).apply()
+            adInProgressCountryId = null
+            adPlaybackSeconds = 0
+            adCooldownSeconds = 15
+            repeat(15) {
+                delay(1_000)
+                adCooldownSeconds = 14 - it
+            }
+            adCooldownSeconds = 0
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -715,9 +754,14 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     selectedTargetId = selectedLatencyTargetId,
                     showAllTargets = showAllLatencyTargets,
                     darkMode = darkMode,
+                    unlockedCountryIds = unlockedCountryIds,
+                    adCooldownSeconds = adCooldownSeconds,
+                    adInProgressCountryId = adInProgressCountryId,
+                    adPlaybackSeconds = adPlaybackSeconds,
                     onRefresh = { regionalLatencyRefreshToken += 1 },
                     onToggleShowAll = { showAllLatencyTargets = !showAllLatencyTargets },
                     onSelectTarget = { selectedLatencyTargetId = it },
+                    onWatchAd = ::watchAdForCountry,
                 )
             }
             MonoLabsPage.LOGS -> item {
