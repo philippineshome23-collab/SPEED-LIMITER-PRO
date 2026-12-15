@@ -83,6 +83,7 @@ internal val BONUS_LATENCY_TARGET_IDS = setOf("au", "jp", "uk", "us")
 internal val VIP_LATENCY_TARGET_IDS = setOf("hk", "my", "id", "kr", "gt-ookla", "ar-ookla", "bw-ookla", "gh-ookla")
 internal val PRO_LATENCY_TARGET_IDS = setOf("za", "inh", "nz", "tw", "bo-ookla", "ps-ookla", "sa-ookla", "pk-ookla")
 internal const val REGIONAL_LATENCY_AUTO_REFRESH_MS = 2_000L
+internal const val HIGH_SPEED_LATENCY_THRESHOLD_MS = 150L
 
 /** Four blue bars <80ms, three green <150ms, two green <250ms, one red for higher, none unavailable. */
 internal fun latencyBarsFor(latencyMs: Long?): Int = when {

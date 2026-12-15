@@ -21,6 +21,13 @@ class RegionalLatencyProbeTest {
     }
 
     @Test
+    fun highSpeedLatencyCategoryUsesTheMeasured150MillisecondCutoff() {
+        assertEquals(150L, HIGH_SPEED_LATENCY_THRESHOLD_MS)
+        assertTrue(149L < HIGH_SPEED_LATENCY_THRESHOLD_MS)
+        assertTrue(150L >= HIGH_SPEED_LATENCY_THRESHOLD_MS)
+    }
+
+    @Test
     fun unavailableProbeShowsNoFabricatedStrengthBars() {
         assertEquals(0, latencyBarsFor(null))
     }

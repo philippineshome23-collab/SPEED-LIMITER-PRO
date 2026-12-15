@@ -60,7 +60,15 @@ internal fun RegionalLatencyDashboardPage(
             )
         }
     }
-    val visibleTargets = if (showAllTargets) orderedTargets else orderedTargets.take(6)
+    val targetGroups = listOf(
+        "HIGH SPEED · LOW LATENCY" to orderedTargets.filter {
+            results[it.id]?.latencyMs?.let { latency -> latency < HIGH_SPEED_LATENCY_THRESHOLD_MS } == true
+        },
+        "SLOW CONNECTION" to orderedTargets.filter {
+            results[it.id]?.latencyMs?.let { latency -> latency >= HIGH_SPEED_LATENCY_THRESHOLD_MS } == true
+        },
+        "WAITING FOR TEST" to orderedTargets.filter { results[it.id]?.latencyMs == null },
+    )
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -102,7 +110,18 @@ internal fun RegionalLatencyDashboardPage(
                 fontSize = 10.sp,
             )
         }
-        visibleTargets.forEach { target ->
+        targetGroups.forEach { (groupLabel, groupTargets) ->
+            if (groupTargets.isNotEmpty()) {
+                Text(
+                    groupLabel,
+                    color = if (groupLabel.startsWith("SLOW")) Color(0xFFFF8A65) else accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.7.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            (if (showAllTargets) groupTargets else groupTargets.take(3)).forEach { target ->
             val result = results[target.id]
             val latency = result?.latencyMs
             val signalColor = when {
@@ -174,6 +193,7 @@ internal fun RegionalLatencyDashboardPage(
                     Spacer(Modifier.height(4.dp))
                     LatencySignalBars(latencyMs = latency)
                 }
+            }
             }
         }
 
