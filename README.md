@@ -19,15 +19,22 @@ with TelephonyManager and Wi-Fi RSSI fallbacks when the primary cell-info list i
 does not expose a reliable cell-tower distance to this app, and Android controls its VPN status
 indicator and required foreground notification.
 
-While MONOLABS VPN is active, selected apps use AdGuard DNS's default ad/tracker-filtering IPv4
-resolvers (`94.140.14.14` and `94.140.15.15`); Google and Cloudflare fallback resolvers are not
-configured. These are classic DNS endpoints, separate from Android's system-wide Private DNS
-setting. AdGuard currently documents `dns.adguard-dns.com` as its DNS-over-TLS hostname; this app
-uses the IPv4 endpoints because Android's VPN builder accepts resolver IP addresses. Apps that use
-their own encrypted DNS (DoH/DoT) may bypass this filtering. DNS filtering cannot remove every ad,
-especially ads served from the same domains as app content or embedded directly in video, and may
-affect app connectivity. It does not increase mobile radio signal or guarantee faster data, and does
-not bypass carrier billing or data-plan limits. See [AdGuard's official DNS endpoint list](https://adguard-dns.io/kb/general/dns-providers/).
+While MONOLABS VPN is active, selected apps use hidden IPv4 DNS endpoints for AdGuard's default
+ad/tracker filtering (`94.140.14.14`, `94.140.15.15`) and Control D's Ads & Tracking profile
+(`76.76.2.2`, `76.76.10.2`). The resolver settings are not shown in the app UI. Android may query
+either provider, so the providers' separate blocklists are not a guaranteed combined union. These
+are classic DNS endpoints, separate from Android's system-wide Private DNS setting. Apps that use
+their own encrypted DNS (DoH/DoT) may bypass this filtering. Cloudflare Families and Quad9 provide
+malware/phishing and/or adult-content filtering, not general ad blocking; Mullvad's public DNS
+service was discontinued in November 2026, so none is used as an ad-filtering fallback. DNS
+filtering cannot remove every ad, especially ads served from the same domains as app content or
+embedded directly in video, and may affect app connectivity. It does not increase mobile radio
+signal or guarantee faster data, and does not bypass carrier billing or data-plan limits. See the
+[AdGuard DNS endpoint list](https://adguard-dns.io/kb/general/dns-providers/),
+[Control D free resolver documentation](https://docs.controld.com/docs/free-dns),
+[Cloudflare's resolver feature list](https://developers.cloudflare.com/1.1.1.1/ip-addresses/),
+[Quad9's service features](https://www.quad9.net/service/service-addresses-and-features), and
+[Mullvad's DNS shutdown notice](https://mullvad.net/en/blog/shutting-down-our-public-encrypted-dns-servers-and-sponsoring-quad9-instead).
 
 The `Block Websites` menu keeps a local domain blocklist and custom explanatory text across screen
 navigation and app restarts. Entries are enforced only for apps selected on Home while the MONOLABS
