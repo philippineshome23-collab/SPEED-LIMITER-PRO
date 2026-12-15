@@ -13,6 +13,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,7 +59,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -242,7 +247,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 networkStatus = current
                 if (page == MonoLabsPage.LOGS) addLog("Network changed: $current")
             }
-            if (page == MonoLabsPage.CELLULAR_STATUS && hasCellularPermissions) {
+            if (page == MonoLabsPage.CELLULAR_STATUS && hasSignalAccess) {
                 cellularStatus = readCellularStatus(context)
             }
             delay(3_000)
@@ -768,20 +773,45 @@ private fun SpeedTestPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("NETWORK TEST", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Row(
+        val targetProgress = when {
+            measuring && phase == "PING" -> 0.18f
+            measuring && phase == "DOWNLOAD" -> 0.52f
+            measuring && phase == "UPLOAD" -> 0.82f
+            phase == "DONE" -> 1f
+            else -> 0.06f
+        }
+        val animatedProgress by animateFloatAsState(
+            targetValue = targetProgress,
+            animationSpec = tween(durationMillis = 650),
+            label = "speed-ring-progress",
+        )
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Card)
-                .padding(horizontal = 16.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .height(242.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Column {
-                Text("LIVE MEASUREMENT", color = SecondaryText, fontSize = 10.sp, letterSpacing = 1.1.sp)
-                Text(if (measuring) phase else if (phase == "DONE") "COMPLETE" else "READY", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Canvas(
+                modifier = Modifier
+                    .size(220.dp)
+                    .padding(8.dp),
+            ) {
+                val ring = Stroke(width = 24f, cap = StrokeCap.Round)
+                drawArc(
+                    color = Field,
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = ring,
+                )
+                drawArc(
+                    color = if (measuring) Cyan else Color(0xFF39D98A),
+                    startAngle = -90f,
+                    sweepAngle = 360f * animatedProgress,
+                    useCenter = false,
+                    style = ring,
+                )
             }
-            Text(if (measuring) "●" else "○", color = if (measuring) Cyan else SecondaryText, fontSize = 22.sp)
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
