@@ -525,7 +525,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
             .addAddress(SecurityPolicy.VALIDATION_TUN_ADDRESS, 32)
             .setMetered(false)
             .setUnderlyingNetworks(arrayOf(underlyingNetwork.network))
-        underlyingNetwork.dnsServers.forEach(builder::addDnsServer)
+        AD_FILTER_DNS_SERVERS.forEach(builder::addDnsServer)
         if (applyAllowedApps) {
             val packages = allowedPackages
                 .distinct()
@@ -962,6 +962,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
         private const val NOTIFICATION_ID = 4101
         private const val STATS_INTERVAL_MS = 1_000L
         private const val TAG = "PakomoVpn"
+        private val AD_FILTER_DNS_SERVERS = listOf("94.140.14.14", "94.140.15.15")
     }
 }
 

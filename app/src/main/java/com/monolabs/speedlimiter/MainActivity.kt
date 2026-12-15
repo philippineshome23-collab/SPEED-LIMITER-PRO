@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.provider.Settings
 import android.telephony.TelephonyManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -94,7 +93,6 @@ private enum class MonoLabsPage {
     SPEED_TEST,
     CELLULAR_STATUS,
     LOGS,
-    DNS_HELP,
 }
 
 class MainActivity : ComponentActivity() {
@@ -591,7 +589,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     Text(
                         when (runtime.stage) {
                             EngineStage.FORWARDING ->
-                                "VPN active · live rate shown above and in the ongoing notification"
+                                "VPN active · speed limits and ad filtering are on"
                             EngineStage.STARTING -> "Connecting the local VPN tunnel…"
                             EngineStage.ERROR -> "VPN stopped. Check the message above and try again."
                             EngineStage.STOPPED -> "Your phone will show Android's VPN key indicator."
@@ -655,18 +653,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                         connectionLogs.clear()
                     },
                     onExit = { page = MonoLabsPage.HOME },
-                )
-            }
-            MonoLabsPage.DNS_HELP -> item {
-                DnsHelpPage(
-                    onOpenSettings = {
-                        val privateDnsSettings = android.content.Intent("android.settings.PRIVATE_DNS_SETTINGS")
-                        if (privateDnsSettings.resolveActivity(context.packageManager) != null) {
-                            context.startActivity(privateDnsSettings)
-                        } else {
-                            context.startActivity(android.content.Intent(Settings.ACTION_SETTINGS))
-                        }
-                    },
                 )
             }
         }
@@ -759,13 +745,6 @@ private fun Header(
                     text = { Text("Connection Logs") },
                     onClick = {
                         onPageChange(MonoLabsPage.LOGS)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("DNS & Ad Filtering") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.DNS_HELP)
                         menuExpanded = false
                     },
                 )
@@ -963,37 +942,6 @@ private fun LogActionButton(label: String, onClick: () -> Unit, modifier: Modifi
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun DnsHelpPage(onOpenSettings: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Text("DNS & AD FILTERING", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "To try AdGuard DNS, open Android Private DNS settings and enter dns.adguard.com. MONOLABS does not change this system setting itself.",
-            color = Color.White,
-            fontSize = 14.sp,
-        )
-        Text(
-            "DNS filtering may block some ads or trackers, but it does not block every ad. It may affect app connectivity and does not provide free data or bypass carrier billing/zero-rating rules.",
-            color = SecondaryText,
-            fontSize = 12.sp,
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Cyan)
-                .clickable(onClick = onOpenSettings)
-                .padding(16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("OPEN ANDROID PRIVATE DNS SETTINGS", color = Color.Black, fontWeight = FontWeight.Bold)
-        }
     }
 }
 
