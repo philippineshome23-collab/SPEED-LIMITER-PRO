@@ -80,6 +80,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.alphynia.pakomo.R
 import com.alphynia.pakomo.core.model.EngineStage
 import com.alphynia.pakomo.core.model.InstalledApp
 import com.alphynia.pakomo.core.model.NetworkRule
@@ -194,7 +195,7 @@ private fun MonoLabsSplashScreen() {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Image(
-                painter = painterResource(com.monolabs.speedlimiter.R.drawable.monolabs_anime_logo),
+                painter = painterResource(R.drawable.monolabs_anime_logo),
                 contentDescription = "MONOLABS logo",
                 modifier = Modifier.size(230.dp).graphicsLayer {
                     alpha = logoAlpha
