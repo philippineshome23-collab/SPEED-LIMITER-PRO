@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import java.io.IOException
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.HttpURLConnection
 import java.net.URL
@@ -280,9 +281,10 @@ private fun probeTarget(
 ): RegionalLatencyResult {
     val hostname = target.hostname
         ?: return RegionalLatencyResult(ipAddress = null, latencyMs = null)
-    val address = runCatching {
-        network.getAllByName(hostname).firstOrNull { it is Inet4Address } as? Inet4Address
-    }.getOrNull() ?: return RegionalLatencyResult(ipAddress = null, latencyMs = null)
+    // Always resolve afresh on every scan; prefer the active mobile/Wi-Fi network, then
+    // use public DNS-over-HTTPS fallbacks if Android's private DNS returns no address.
+    val address = resolveIpv4Address(network, hostname)
+        ?: return RegionalLatencyResult(ipAddress = null, latencyMs = null)
     if (target.id in setOf("cloudflare-edge", "cloudflare-los-angeles") && !isInCloudflareIpv4Range(address)) {
         return RegionalLatencyResult(ipAddress = null, latencyMs = null)
     }
@@ -309,6 +311,52 @@ private fun probeTarget(
         region = location?.optString("region")?.takeIf { it.isNotBlank() },
         country = location?.optString("country")?.takeIf { it.isNotBlank() },
     )
+}
+
+private fun resolveIpv4Address(network: Network?, hostname: String): Inet4Address? {
+    fun choose(addresses: Array<InetAddress>?): Inet4Address? {
+        val ipv4 = addresses?.filterIsInstance<Inet4Address>().orEmpty()
+        if (ipv4.isEmpty()) return null
+        // DNS pools may return several valid edges. Rotate the selected address between scans.
+        val index = ((System.nanoTime() ushr 8) % ipv4.size).toInt()
+        return ipv4[index]
+    }
+
+    val fromActiveNetwork = network?.let { active ->
+        runCatching { choose(active.getAllByName(hostname)) }.getOrNull()
+    }
+    if (fromActiveNetwork != null) return fromActiveNetwork
+
+    val fromSystemDns = runCatching { choose(InetAddress.getAllByName(hostname)) }.getOrNull()
+    if (fromSystemDns != null) return fromSystemDns
+
+    fun queryDns(url: String): Inet4Address? = runCatching {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = DNS_TIMEOUT_MS
+            readTimeout = DNS_TIMEOUT_MS
+            requestMethod = "GET"
+            setRequestProperty("Accept", "application/dns-json")
+            setRequestProperty("User-Agent", "MONOLABS-SpeedLimiter/1.0")
+        }
+        try {
+            if (connection.responseCode !in 200..299) return@runCatching null
+            val json = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+            val answers = json.optJSONArray("Answer") ?: return@runCatching null
+            val addresses = (0 until answers.length()).mapNotNull { index ->
+                val answer = answers.optJSONObject(index) ?: return@mapNotNull null
+                if (answer.optInt("type") != 1) return@mapNotNull null
+                runCatching { InetAddress.getByName(answer.optString("data")) }
+                    .getOrNull()?.takeIf { it is Inet4Address }
+            }.toTypedArray()
+            choose(addresses)
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrNull()
+
+    val encodedHost = java.net.URLEncoder.encode(hostname, Charsets.UTF_8.name())
+    return queryDns("https://cloudflare-dns.com/dns-query?name=$encodedHost&type=A")
+        ?: queryDns("https://dns.google/resolve?name=$encodedHost&type=A")
 }
 
 private fun fetchCloudflareIpLocation(ip: String): JSONObject? {
@@ -363,4 +411,5 @@ private fun isInCloudflareIpv4Range(address: Inet4Address): Boolean {
 
 private const val HTTPS_PORT = 443
 private const val CONNECT_TIMEOUT_MS = 1_800
+private const val DNS_TIMEOUT_MS = 2_200
 private const val PROBE_ATTEMPTS = 3
