@@ -705,21 +705,21 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 },
             )
         }
+        item {
+            appUpdateStatus?.let { status ->
+                Text(status, color = SecondaryText, fontSize = 11.sp)
+            }
+            appUpdateProgress?.let { progress ->
+                LinearProgressIndicator(
+                    progress = progress / 100f,
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Cyan,
+                    trackColor = Field,
+                )
+            }
+        }
         when (page) {
             MonoLabsPage.HOME -> {
-            item {
-                appUpdateStatus?.let { status ->
-                    Text(status, color = SecondaryText, fontSize = 11.sp)
-                }
-                appUpdateProgress?.let { progress ->
-                    LinearProgressIndicator(
-                        progress = progress / 100f,
-                        modifier = Modifier.fillMaxWidth(),
-                        color = Cyan,
-                        trackColor = Field,
-                    )
-                }
-            }
             item {
                 SpeedLimits(
                     download = download,
