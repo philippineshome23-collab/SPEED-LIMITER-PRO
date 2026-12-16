@@ -393,7 +393,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
             if (startedAtElapsedMs == 0L) startedAtElapsedMs = SystemClock.elapsedRealtime()
             startStatsMonitoring(nativeTunnel ?: return, localSocks)
             activeVpnConfig = config
-            VpnServiceController.publish(EngineStage.FORWARDING, "本地转发链路已建立")
+            VpnServiceController.publish(EngineStage.FORWARDING, "Local forwarding link established")
             Log.i(TAG, "Forwarding pipeline ready")
             runCatching { updateRuntimeNotification() }
                 .onFailure { Log.w(TAG, "Runtime notification update failed", it) }
@@ -556,7 +556,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
     private fun Throwable.toUserMessage(): String = when (this) {
         is UnsatisfiedLinkError -> "转发内核未能加载"
         is SecurityException -> "系统拒绝建立 VPN"
-        else -> message?.takeIf { it.isNotBlank() }?.take(80) ?: "本地转发启动失败"
+        else -> message?.takeIf { it.isNotBlank() }?.take(80) ?: "Local forwarding failed to start"
     }
 
     private fun baseBuilder(

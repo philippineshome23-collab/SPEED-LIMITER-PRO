@@ -502,12 +502,12 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         val downloadKbps = speedLimitKbps(download, downloadUnit)
         val uploadKbps = speedLimitKbps(upload, uploadUnit)
         if (selectedPackages.isEmpty()) {
-            error = "Pumili muna ng kahit isang app."
+            error = "Select at least one app first."
             addLog(error.orEmpty())
             return
         }
         if (downloadKbps == null || uploadKbps == null) {
-            error = "Maglagay ng download at upload limit na higit sa zero."
+            error = "Enter download and upload limits greater than zero."
             addLog(error.orEmpty())
             return
         }
@@ -612,7 +612,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             startVpn()
         } else {
-            error = "Kailangan ang VPN permission para malimitahan ang traffic."
+            error = "VPN permission is required to limit traffic."
             addLog("VPN permission was not granted.")
         }
     }
@@ -624,7 +624,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             val permissionIntent = VpnService.prepare(context)
             if (permissionIntent == null) startVpn() else vpnConsent.launch(permissionIntent)
         } else {
-            error = "Payagan ang MONOLABS notifications sa Android Settings para makita ang VPN status at live traffic rates."
+            error = "Allow MONOLABS notifications in Android Settings to see VPN status and live traffic rates."
         }
     }
 

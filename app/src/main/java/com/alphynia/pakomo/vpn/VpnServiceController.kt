@@ -65,7 +65,7 @@ object VpnServiceController {
         dnsProfile: String = "other",
     ): Long {
         if (_runtime.value.stage != EngineStage.FORWARDING) {
-            publish(EngineStage.STARTING, "正在建立本地转发链路")
+            publish(EngineStage.STARTING, "Establishing local forwarding link")
         }
         val (intent, configId) = buildIntent(
             context, WeakNetworkVpnService.ACTION_START, scope,
@@ -75,7 +75,7 @@ object VpnServiceController {
             .onFailure { error ->
                 VpnRuntimeConfigStore.discard(configId)
                 Log.e(TAG, "Unable to start VPN service", error)
-                publish(EngineStage.ERROR, error.message ?: "无法启动 VPN 服务")
+                publish(EngineStage.ERROR, error.message ?: "Unable to start VPN service")
             }
         return configId
     }
