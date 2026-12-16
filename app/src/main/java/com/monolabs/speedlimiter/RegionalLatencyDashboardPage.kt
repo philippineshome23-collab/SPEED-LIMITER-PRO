@@ -51,9 +51,20 @@ internal fun RegionalLatencyDashboardPage(
     val measuredLatencies = results.values.mapNotNull { it.latencyMs }
     val fastestLatency = measuredLatencies.minOrNull()
     val slowestLatency = measuredLatencies.maxOrNull()
-    val ultraLatency = results["cloudflare-ultra"]?.latencyMs
-    // Keep location rows in a stable order across refreshes so the selected location never jumps.
-    val orderedTargets = targets.filterNot { it.country.equals("United States", ignoreCase = true) }
+    val cloudflareResult = results["cloudflare-ultra"]
+    val cloudflareLocation = listOfNotNull(
+        cloudflareResult?.city,
+        cloudflareResult?.region,
+        cloudflareResult?.country,
+    ).distinct().joinToString(", ").ifBlank { "Cloudflare network location" }
+    val cloudflareDetails = listOfNotNull(
+        cloudflareResult?.ipAddress?.let { "IP · $it" },
+        cloudflareLocation,
+    ).joinToString(" · ").ifBlank { "Scan to get Cloudflare IP details" }
+    // Keep location rows in a stable order; Cloudflare is shown once above.
+    val orderedTargets = targets.filterNot {
+        it.country.equals("United States", ignoreCase = true) || it.id == "cloudflare-ultra"
+    }
     val visibleTargets = if (showAllTargets) orderedTargets else orderedTargets.take(3)
 
     Column(
@@ -89,21 +100,9 @@ internal fun RegionalLatencyDashboardPage(
             Text(message, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         LatencyProfileCard(
-            title = "Excellent Performance",
-            subtitle = "Versatile and multi-functional",
-            latencyMs = fastestLatency,
-            accent = Color(0xFF65D98E),
-        )
-        LatencyProfileCard(
-            title = "Slow Latency",
-            subtitle = "Slow Connection response · server issue, not speed limiter",
-            latencyMs = slowestLatency,
-            accent = Color(0xFFFFB74D),
-        )
-        LatencyProfileCard(
-            title = "Ultra Speed Latency",
-            subtitle = "Fast response for Facebook and YouTube · one.one.one.one",
-            latencyMs = ultraLatency,
+            title = "Cloudflare Server",
+            subtitle = cloudflareDetails,
+            latencyMs = cloudflareResult?.latencyMs,
             accent = Color(0xFF7CFFFF),
             onClick = { onSelectTarget("cloudflare-ultra") },
         )
