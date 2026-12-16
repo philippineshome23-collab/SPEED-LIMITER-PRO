@@ -49,9 +49,9 @@ class RegionalLatencyProbeTest {
 
     @Test
     fun dashboardCatalogContainsExpandedPublicLatencyLocations() {
-        assertEquals(116, REGIONAL_LATENCY_TARGETS.count { it.hostname != null })
+        assertEquals(133, REGIONAL_LATENCY_TARGETS.count { it.hostname != null })
         assertEquals(REGIONAL_LATENCY_TARGETS.size, REGIONAL_LATENCY_TARGETS.map { it.regionCode }.toSet().size)
-        assertEquals(116, REGIONAL_LATENCY_TARGETS.mapNotNull { it.hostname }.toSet().size)
+        assertEquals(133, REGIONAL_LATENCY_TARGETS.mapNotNull { it.hostname }.toSet().size)
         assertEquals(251, REGIONAL_LATENCY_TARGETS.map { it.flag }.toSet().size)
         assertTrue(REGIONAL_LATENCY_TARGETS.all { it.country.isNotBlank() && it.city.isNotBlank() && it.flag.isNotBlank() })
         assertTrue(REGIONAL_LATENCY_TARGETS.any { it.id == "country-EU" && it.flag == "🇪🇺" })

@@ -9,6 +9,8 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.HttpURLConnection
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.URL
 import org.json.JSONObject
 import java.util.Locale
@@ -152,6 +154,23 @@ private val VERIFIED_LATENCY_TARGETS = listOf(
     RegionalLatencyTarget("ph-paranaque-3", "Philippines", "Parañaque City", "🇵🇭", "PH-PLDT-9299-22", "210.1.94.54", port = 53),
     RegionalLatencyTarget("ph-baguio", "Philippines", "Baguio City", "🇵🇭", "PH-PLDT-9299-23", "122.52.229.125", port = 53),
     RegionalLatencyTarget("ph-manila-ip-2", "Philippines", "Manila", "🇵🇭", "PH-PLDT-9299-24", "124.106.235.59", port = 53),
+    RegionalLatencyTarget("ph-pasig-5", "Philippines", "Pasig", "🇵🇭", "PH-PLDT-9299-25", "210.213.242.242", port = 53),
+    RegionalLatencyTarget("ph-munoz", "Philippines", "Science City of Muñoz", "🇵🇭", "PH-PLDT-9299-26", "122.53.148.193", port = 53),
+    RegionalLatencyTarget("ph-muntinlupa-4", "Philippines", "Muntinlupa", "🇵🇭", "PH-PLDT-9299-27", "180.193.170.33", port = 53),
+    RegionalLatencyTarget("ph-mandaluyong-2", "Philippines", "Mandaluyong", "🇵🇭", "PH-PLDT-9299-28", "124.105.212.146", port = 53),
+    RegionalLatencyTarget("ph-pasig-eastern", "Philippines", "Pasig", "🇵🇭", "PH-EASTERN-9658", "116.50.230.138", port = 53),
+    RegionalLatencyTarget("ph-pasig-6", "Philippines", "Pasig", "🇵🇭", "PH-PLDT-9299-29", "58.69.125.152", port = 53),
+    RegionalLatencyTarget("ph-mandaluyong-3", "Philippines", "Mandaluyong", "🇵🇭", "PH-PLDT-9299-30", "124.105.214.110", port = 53),
+    RegionalLatencyTarget("ph-quezon-city-2", "Philippines", "Quezon City", "🇵🇭", "PH-PLDT-9299-31", "122.52.117.51", port = 53),
+    RegionalLatencyTarget("ph-makati-2", "Philippines", "Makati City", "🇵🇭", "PH-PLDT-9299-32", "210.5.98.130", port = 53),
+    RegionalLatencyTarget("ph-magalang", "Philippines", "Magalang", "🇵🇭", "PH-PLDT-9299-33", "119.92.65.97", port = 53),
+    RegionalLatencyTarget("ph-pldt-34", "Philippines", "Philippines", "🇵🇭", "PH-PLDT-9299-34", "122.55.158.66", port = 53),
+    RegionalLatencyTarget("ph-manila-ip-3", "Philippines", "Manila", "🇵🇭", "PH-PLDT-9299-35", "115.146.254.38", port = 53),
+    RegionalLatencyTarget("ph-makati-3", "Philippines", "Makati City", "🇵🇭", "PH-PLDT-9299-36", "122.54.23.49", port = 53),
+    RegionalLatencyTarget("ph-makati-4", "Philippines", "Makati City", "🇵🇭", "PH-PLDT-9299-37", "122.55.242.174", port = 53),
+    RegionalLatencyTarget("ph-quezon-city-3", "Philippines", "Quezon City", "🇵🇭", "PH-PLDT-9299-38", "210.5.64.10", port = 53),
+    RegionalLatencyTarget("ph-pasig-7", "Philippines", "Pasig", "🇵🇭", "PH-PLDT-9299-39", "58.69.78.37", port = 53),
+    RegionalLatencyTarget("ph-cagayan-de-oro", "Philippines", "Cagayan de Oro", "🇵🇭", "PH-PLDT-9299-40", "27.110.185.10", port = 53),
     RegionalLatencyTarget("bg-sliven", "Bulgaria", "Sliven", "🇧🇬", "BG-29084", "84.54.131.65", port = 53),
     RegionalLatencyTarget("th-bangkok", "Thailand", "Bangkok", "🇹🇭", "TH-136906", "103.164.85.56", port = 53),
     RegionalLatencyTarget("au-noosa", "Australia", "Noosa", "🇦🇺", "AU-136580", "103.95.110.105", port = 53),
@@ -596,7 +615,9 @@ private fun probeTarget(
     // Some AWS/Ookla edges resolve correctly but reject a raw-IP socket probe because the
     // endpoint expects the original hostname/SNI. Retry once through HTTPS with the hostname
     // before marking the server as unavailable.
-    if (samples.isEmpty() && target.port == HTTPS_PORT) {
+    if (samples.isEmpty() && target.port == DNS_PORT) {
+        measureDnsUdpLatency(network, address)?.let { samples += it }
+    } else if (samples.isEmpty() && target.port == HTTPS_PORT) {
         measureHttpsLatency(network, hostname)?.let { samples += it }
     }
 
@@ -628,6 +649,25 @@ private fun measureHttpsLatency(network: Network, hostname: String): Long? = run
         (System.nanoTime() - startedAt) / 1_000_000L
     } finally {
         connection.disconnect()
+    }
+}.getOrNull()
+
+private fun measureDnsUdpLatency(network: Network, address: Inet4Address): Long? = runCatching {
+    DatagramSocket().use { socket ->
+        network.bindSocket(socket)
+        socket.soTimeout = CONNECT_TIMEOUT_MS
+        val transactionId = ((System.nanoTime() ushr 8) and 0xFFFF).toInt()
+        val query = byteArrayOf(
+            (transactionId ushr 8).toByte(), transactionId.toByte(),
+            0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x07, 0x65, 0x78, 0x61, 0x6D, 0x70, 0x6C, 0x65, 0x03, 0x63, 0x6F, 0x6D,
+            0x00, 0x00, 0x01, 0x00, 0x01,
+        )
+        val startedAt = System.nanoTime()
+        socket.send(DatagramPacket(query, query.size, address, DNS_PORT))
+        val response = ByteArray(512)
+        socket.receive(DatagramPacket(response, response.size))
+        (System.nanoTime() - startedAt) / 1_000_000L
     }
 }.getOrNull()
 
@@ -728,6 +768,7 @@ private fun isInCloudflareIpv4Range(address: Inet4Address): Boolean {
 }
 
 private const val HTTPS_PORT = 443
+private const val DNS_PORT = 53
 private const val CONNECT_TIMEOUT_MS = 1_800
 private const val DNS_TIMEOUT_MS = 2_200
 private const val PROBE_ATTEMPTS = 3
