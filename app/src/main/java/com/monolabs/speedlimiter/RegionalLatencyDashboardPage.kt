@@ -61,10 +61,8 @@ internal fun RegionalLatencyDashboardPage(
         cloudflareResult?.ipAddress?.let { "IP · $it" },
         cloudflareLocation,
     ).joinToString(" · ").ifBlank { "Scan to get Cloudflare IP details" }
-    // Keep location rows in a stable order; Cloudflare is shown once above.
-    val orderedTargets = targets.filterNot {
-        it.country.equals("United States", ignoreCase = true) || it.id == "cloudflare-ultra"
-    }
+    // Show every verified probe target, including US regions, with its resolved IP and live TCP ping.
+    val orderedTargets = targets.filterNot { it.id == "cloudflare-ultra" }
     val visibleTargets = if (showAllTargets) orderedTargets else orderedTargets.take(3)
 
     Column(
@@ -79,21 +77,34 @@ internal fun RegionalLatencyDashboardPage(
                 Text("${orderedTargets.size} LOCATIONS", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("TAP SCAN TO UPDATE SERVERS", color = secondaryText, fontSize = 9.sp)
             }
-            Box(
-                modifier = Modifier
-                    .size(43.dp)
-                    .shadow(7.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(
-                        if (isRefreshing) Brush.linearGradient(listOf(Color(0xFF343A3C), Color(0xFF202629)))
-                        else Brush.linearGradient(listOf(Color(0xFF7CFFFF), Color(0xFF008A9A)))
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
-                    .clickable(enabled = !isRefreshing, onClick = onRefresh)
-                    .padding(1.dp),
-                contentAlignment = Alignment.Center,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("ϟ", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(cardColor)
+                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("⚡ PING", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    Text(fastestLatency?.let { "$it ms" } ?: "— ms", color = primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isRefreshing) cardColor else Color(0xFF00C4D8))
+                        .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                        .clickable(enabled = !isRefreshing, onClick = onRefresh)
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text("↻", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    Text(if (isRefreshing) "SCANNING" else "REFRESH", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                }
             }
         }
         googlePingMessage?.let { message ->
@@ -224,7 +235,7 @@ internal fun RegionalLatencyDashboardPage(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (showAllTargets) "SHOW FEWER LOCATIONS" else "VIEW ALL LOCATIONS (${orderedTargets.size})",
+                if (showAllTargets) "SHOW FEWER SERVERS" else "VIEW ALL SERVERS (${orderedTargets.size})",
                 color = accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
