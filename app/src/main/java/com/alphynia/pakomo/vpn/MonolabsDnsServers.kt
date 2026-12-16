@@ -31,7 +31,7 @@ internal object MonolabsDnsServers {
             id = "cloudflare",
             label = "Cloudflare DNS",
             servers = listOf("1.1.1.1", "1.0.0.1"),
-            description = "General-purpose resolver; DNS choice may affect lookups, not raw connection speed.",
+            description = "General-purpose resolver; does not provide general ad blocking. DNS choice may affect lookups, not raw connection speed.",
         ),
         MonolabsDnsProfile(
             id = "quad9",
