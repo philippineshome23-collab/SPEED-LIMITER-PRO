@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +33,25 @@ import com.alphynia.pakomo.R
 
 private const val MONOLABS_FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61594131315720"
 
+private data class WhatsNewServerEntry(
+    val flag: String,
+    val name: String,
+    val detail: String,
+    val status: String,
+)
+
+/** Rotates every 80 minutes so the notification does not show the same server list forever. */
+private val WHATS_NEW_SERVER_POOL = listOf(
+    WhatsNewServerEntry("🇵🇭", "Philippines · Manila 3", "Fast TCP latency profile", "ADDED"),
+    WhatsNewServerEntry("🇸🇬", "Singapore · Singapore", "Regional route fixed", "FIXED SERVER"),
+    WhatsNewServerEntry("🇯🇵", "Japan · Tokyo", "New public latency endpoint", "ADDED"),
+    WhatsNewServerEntry("🇦🇺", "Australia · Sydney", "IP resolution refreshed", "FIXED SERVER"),
+    WhatsNewServerEntry("🇬🇧", "United Kingdom · London", "New public latency endpoint", "ADDED"),
+    WhatsNewServerEntry("🇺🇸", "United States · N. Virginia", "Regional route fixed", "FIXED SERVER"),
+    WhatsNewServerEntry("🇩🇪", "Germany · Frankfurt", "Fast TCP latency profile", "ADDED"),
+    WhatsNewServerEntry("🇭🇰", "Hong Kong · Hong Kong", "IP resolution refreshed", "FIXED SERVER"),
+)
+
 @Composable
 internal fun WhatsNewPage(
     darkMode: Boolean,
@@ -43,6 +63,10 @@ internal fun WhatsNewPage(
     val primary = if (darkMode) Color.White else Color(0xFF172126)
     val secondary = if (darkMode) Color(0xFFB6C6CC) else Color(0xFF52636A)
     val accent = Color(0xFF00D4E8)
+    val rotation = (System.currentTimeMillis() / 4_800_000L).toInt()
+    val updateEntries = remember(rotation) {
+        List(3) { index -> WHATS_NEW_SERVER_POOL[(rotation + index) % WHATS_NEW_SERVER_POOL.size] }
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth().background(background).padding(horizontal = 4.dp, vertical = 8.dp),
@@ -65,14 +89,14 @@ internal fun WhatsNewPage(
                 )
                 Text("MONOLABS WHAT'S NEW", color = accent, fontSize = 21.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
                 Text("SPEED LIMITER PRO", color = Color.White.copy(alpha = 0.78f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-                Text("New latency profiles and refreshed Cloudflare server locations are ready.", color = Color(0xFFD6E7F5), fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 18.sp)
+                Text("New and fixed server locations are ready.", color = Color(0xFFD6E7F5), fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 18.sp)
                 Column(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.18f)).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    UpdateLine("⚡", "Ultra Speed Latency", "one.one.one.one")
-                    UpdateLine("◌", "Slow Latency", "server response issue shown separately")
-                    UpdateLine("☁", "Cloudflare Edge", "updated IP location checks")
+                    updateEntries.forEach { entry ->
+                        UpdateLine(entry)
+                    }
                 }
             }
         }
@@ -106,13 +130,13 @@ internal fun WhatsNewPage(
 }
 
 @Composable
-private fun UpdateLine(icon: String, title: String, detail: String) {
+private fun UpdateLine(entry: WhatsNewServerEntry) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text(icon, color = Color(0xFF7CFFFF), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(entry.flag, fontSize = 20.sp)
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(detail, color = Color(0xFFB7C5D6), fontSize = 9.sp)
+            Text(entry.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(entry.detail, color = Color(0xFFB7C5D6), fontSize = 9.sp)
         }
-        Text("ADDED", color = Color(0xFF59D6AA), fontSize = 8.sp, fontWeight = FontWeight.Black)
+        Text(entry.status, color = Color(0xFF59D6AA), fontSize = 8.sp, fontWeight = FontWeight.Black)
     }
 }
