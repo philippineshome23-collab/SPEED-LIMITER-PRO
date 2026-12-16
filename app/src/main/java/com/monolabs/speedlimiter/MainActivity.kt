@@ -3,6 +3,7 @@ package com.monolabs.speedlimiter
 import android.net.VpnService
 import android.os.Bundle
 import android.Manifest
+import android.content.Intent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
@@ -81,6 +82,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.alphynia.pakomo.R
 import com.alphynia.pakomo.core.model.EngineStage
 import com.alphynia.pakomo.core.model.InstalledApp
@@ -90,6 +92,7 @@ import com.alphynia.pakomo.data.InstalledAppCatalog
 import com.alphynia.pakomo.data.PakomoPreferences
 import com.alphynia.pakomo.forwarding.FlowLog
 import com.alphynia.pakomo.vpn.VpnServiceController
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -105,6 +108,37 @@ import kotlinx.coroutines.withContext
 
 private object MonoLabsUi {
     var darkMode by mutableStateOf(true)
+}
+
+private const val LATEST_APK_URL =
+    "https://github.com/philippineshome23-collab/SPEED-LIMITER-PRO/raw/main/downloads/monolabs-debug.apk"
+
+private suspend fun downloadAndInstallLatestApk(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
+    runCatching {
+        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val apkFile = File(updatesDir, "monolabs-latest.apk")
+        val connection = (URL(LATEST_APK_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            instanceFollowRedirects = true
+            requestMethod = "GET"
+        }
+        try {
+            check(connection.responseCode in 200..299) { "APK download failed (${connection.responseCode})" }
+            connection.inputStream.use { input ->
+                apkFile.outputStream().use { output -> input.copyTo(output) }
+            }
+        } finally {
+            connection.disconnect()
+        }
+        val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            },
+        )
+    }
 }
 
 private val Screen: Color
@@ -283,6 +317,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var limitsDirty by remember { mutableStateOf(false) }
     var pendingConfigId by remember { mutableStateOf<Long?>(null) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
+    var appUpdateStatus by remember { mutableStateOf<String?>(null) }
     val connectionLogs = remember { mutableStateListOf<String>() }
     var networkStatus by remember { mutableStateOf(readNetworkStatus(context)) }
     var speedTestRunning by remember { mutableStateOf(false) }
@@ -624,10 +659,25 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     uiPreferences.edit().putBoolean("dark_mode", enabled).apply()
                 },
                 onClearLogs = { connectionLogs.clear() },
+                onUpdateApp = {
+                    appUpdateStatus = "Downloading latest app update..."
+                    scope.launch {
+                        val result = downloadAndInstallLatestApk(context)
+                        appUpdateStatus = result.fold(
+                            onSuccess = { "Installer opened. Complete the Android update." },
+                            onFailure = { "Update failed: ${it.message ?: "download unavailable"}" },
+                        )
+                    }
+                },
             )
         }
         when (page) {
             MonoLabsPage.HOME -> {
+            item {
+                appUpdateStatus?.let { status ->
+                    Text(status, color = SecondaryText, fontSize = 11.sp)
+                }
+            }
             item {
                 SpeedLimits(
                     download = download,
@@ -981,6 +1031,7 @@ private fun Header(
     darkMode: Boolean,
     onToggleDarkMode: () -> Unit,
     onClearLogs: () -> Unit,
+    onUpdateApp: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1080,6 +1131,13 @@ private fun Header(
                     text = { Text("Clear Logs") },
                     onClick = {
                         onClearLogs()
+                        menuExpanded = false
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("UPDATE APP") },
+                    onClick = {
+                        onUpdateApp()
                         menuExpanded = false
                     },
                 )

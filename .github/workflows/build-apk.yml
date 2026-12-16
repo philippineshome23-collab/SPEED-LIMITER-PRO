@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -36,6 +36,18 @@ jobs:
 
       - name: Build debug APK
         run: gradle :app:assembleDebug
+
+      - name: Refresh APK file used by the in-app updater
+        run: cp app/build/outputs/apk/debug/app-debug.apk downloads/monolabs-debug.apk
+
+      - name: Commit refreshed APK
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add downloads/monolabs-debug.apk
+          git diff --cached --quiet && exit 0
+          git commit -m "ci: refresh debug APK [skip ci]"
+          git push
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
