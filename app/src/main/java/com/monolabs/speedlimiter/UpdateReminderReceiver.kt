@@ -26,14 +26,14 @@ internal class UpdateReminderReceiver : BroadcastReceiver() {
             val openApp = PendingIntent.getActivity(
                 context,
                 22080,
-                Intent(context, MainActivity::class.java),
+                Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_WHATS_NEW, true),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_monolabs)
-                .setContentTitle("MONOLABS update available")
-                .setContentText("Open MONOLABS to check and download the latest APK.")
-                .setStyle(NotificationCompat.BigTextStyle().bigText("Open MONOLABS → MENU → UPDATE APP to download the latest APK."))
+                .setContentTitle("MONOLABS SERVER WHAT'S NEW")
+                .setContentText("New server locations and fixed server updates are ready.")
+                .setStyle(NotificationCompat.BigTextStyle().bigText("Open MONOLABS to see added server locations, fixed servers, and the latest update."))
                 .setContentIntent(openApp)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)

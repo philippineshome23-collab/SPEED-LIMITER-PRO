@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.telephony.TelephonyManager
@@ -185,6 +186,7 @@ private enum class MonoLabsPage {
     CELLULAR_STATUS,
     REGIONAL_LATENCY_DASHBOARD,
     SERVER_UPDATE,
+    WHATS_NEW,
     LOGS,
 }
 
@@ -194,6 +196,7 @@ private fun dnsProfileForTarget(targetId: String): String = "google"
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_SERVER_UPDATE = "open_server_update"
+        const val EXTRA_OPEN_WHATS_NEW = "open_whats_new"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -308,6 +311,7 @@ private fun MonoLabsIntroScreen(onContinue: () -> Unit) {
 private fun MonoLabsScreen(activity: ComponentActivity) {
     val context = LocalContext.current
     val openServerUpdate = activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_SERVER_UPDATE, false) == true
+    val openWhatsNew = activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_WHATS_NEW, false) == true
     val preferences = remember { PakomoPreferences(context) }
     val catalog = remember { InstalledAppCatalog(context) }
     val uiPreferences = remember {
@@ -337,7 +341,15 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         mutableStateOf(limitPreferences.getString("upload_unit", "Mb/s") ?: "Mb/s")
     }
     var error by remember { mutableStateOf<String?>(null) }
-    var page by remember { mutableStateOf(if (openServerUpdate) MonoLabsPage.SERVER_UPDATE else MonoLabsPage.HOME) }
+    var page by remember {
+        mutableStateOf(
+            when {
+                openWhatsNew -> MonoLabsPage.WHATS_NEW
+                openServerUpdate -> MonoLabsPage.SERVER_UPDATE
+                else -> MonoLabsPage.HOME
+            },
+        )
+    }
     var darkMode by remember { mutableStateOf(uiPreferences.getBoolean("dark_mode", true)) }
     var limitsDirty by remember { mutableStateOf(false) }
     var pendingConfigId by remember { mutableStateOf<Long?>(null) }
@@ -940,6 +952,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 RegionalLatencyDashboardPage(
                     results = regionalLatencyResults,
                     targets = REGIONAL_LATENCY_TARGETS,
+                    newTargetIds = NEW_LATENCY_TARGET_IDS,
                     isRefreshing = regionalLatencyRefreshing,
                     lastUpdatedAtMs = regionalLatencyLastUpdatedMs,
                     selectedTargetId = selectedLatencyTargetId,
@@ -978,6 +991,15 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                             .apply()
                     },
                     onClose = { page = MonoLabsPage.REGIONAL_LATENCY_DASHBOARD },
+                )
+            }
+            MonoLabsPage.WHATS_NEW -> item {
+                WhatsNewPage(
+                    darkMode = darkMode,
+                    onExit = { page = MonoLabsPage.HOME },
+                    onFollowFacebook = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.facebook.com/profile.php?id=61594131315720")))
+                    },
                 )
             }
             MonoLabsPage.LOGS -> item {
@@ -1118,6 +1140,13 @@ private fun Header(
                     text = { Text("Locations") },
                     onClick = {
                         onPageChange(MonoLabsPage.REGIONAL_LATENCY_DASHBOARD)
+                        menuExpanded = false
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("What's New") },
+                    onClick = {
+                        onPageChange(MonoLabsPage.WHATS_NEW)
                         menuExpanded = false
                     },
                 )

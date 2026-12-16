@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 internal fun RegionalLatencyDashboardPage(
     results: Map<String, RegionalLatencyResult>,
     targets: List<RegionalLatencyTarget>,
+    newTargetIds: Set<String>,
     isRefreshing: Boolean,
     lastUpdatedAtMs: Long?,
     selectedTargetId: String,
@@ -130,6 +131,9 @@ internal fun RegionalLatencyDashboardPage(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (target.id in newTargetIds) {
+                        Text("NEW SERVER", color = Color(0xFF59D6AA), fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    }
                     Text(
                         "IP · ${result?.ipAddress ?: "—"}",
                         color = accent,
