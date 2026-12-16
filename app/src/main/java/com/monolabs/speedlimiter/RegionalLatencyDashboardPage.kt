@@ -48,9 +48,6 @@ internal fun RegionalLatencyDashboardPage(
     val primaryText = if (darkMode) Color.White else Color(0xFF172126)
     val secondaryText = if (darkMode) Color(0xFFABB8BC) else Color(0xFF52636A)
     val accent = Color(0xFF00C4D8)
-    val measuredLatencies = results.values.mapNotNull { it.latencyMs }
-    val fastestLatency = measuredLatencies.minOrNull()
-    val slowestLatency = measuredLatencies.maxOrNull()
     // Show only active dashboard locations with a resolved IP after the first scan.
     // Cloudflare remains available to the separate speed-test feature but is hidden here.
     val scanCompleted = results.isNotEmpty()
@@ -74,42 +71,6 @@ internal fun RegionalLatencyDashboardPage(
                 Text("TAP SCAN TO UPDATE SERVERS", color = secondaryText, fontSize = 9.sp)
             }
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF163D48), Color(0xFF10252E))))
-                        .border(1.4.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(13.dp))
-                        .clickable(onClick = onRefresh)
-                        .padding(horizontal = 13.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            listOf(5.dp, 8.dp, 11.dp).forEach { barHeight ->
-                                Box(
-                                    modifier = Modifier
-                                        .width(3.dp)
-                                        .height(barHeight)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(accent),
-                                )
-                            }
-                        }
-                        Text("PING", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
-                    }
-                    Text(fastestLatency?.let { "$it ms" } ?: "— ms", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                }
-                Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (isRefreshing) cardColor else Color(0xFF00C4D8))
@@ -121,7 +82,6 @@ internal fun RegionalLatencyDashboardPage(
                 ) {
                     Text("↻", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Black)
                     Text(if (isRefreshing) "SCANNING" else "REFRESH", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                }
             }
         }
         googlePingMessage?.let { message ->
