@@ -126,6 +126,20 @@ private val VERIFIED_LATENCY_TARGETS = listOf(
     RegionalLatencyTarget("br-leaseweb", "Brazil", "São Paulo", "🇧🇷", "LEASEWEB-SAO", "speedtest.sao1.br.leaseweb.net", port = 8080),
     RegionalLatencyTarget("za-leaseweb", "South Africa", "Johannesburg", "🇿🇦", "LEASEWEB-JNB", "speedtest.jnb1.za.leaseweb.net", port = 8080),
 
+    // Additional public IP endpoints supplied for the live server dashboard.
+    RegionalLatencyTarget("ph-masaya", "Philippines", "Masaya", "🇵🇭", "PH-9658", "203.167.92.254", port = 53),
+    RegionalLatencyTarget("bg-sliven", "Bulgaria", "Sliven", "🇧🇬", "BG-29084", "84.54.131.65", port = 53),
+    RegionalLatencyTarget("th-bangkok", "Thailand", "Bangkok", "🇹🇭", "TH-136906", "103.164.85.56", port = 53),
+    RegionalLatencyTarget("au-noosa", "Australia", "Noosa", "🇦🇺", "AU-136580", "103.95.110.105", port = 53),
+    RegionalLatencyTarget("cn-guangzhou", "China", "Guangzhou", "🇨🇳", "CN-132203", "119.29.29.29", port = 53),
+    RegionalLatencyTarget("tw-taichung", "Taiwan", "Taichung", "🇹🇼", "TW-HINET", "59.125.7.96", port = 53),
+    RegionalLatencyTarget("hk-hgc", "Hong Kong", "Hong Kong", "🇭🇰", "HK-9304", "118.140.0.238", port = 53),
+    RegionalLatencyTarget("kr-skb", "South Korea", "South Korea", "🇰🇷", "KR-9318", "218.234.18.181", port = 53),
+    RegionalLatencyTarget("kz-almaty", "Kazakhstan", "Almaty", "🇰🇿", "KZ-43994", "79.142.50.30", port = 53),
+    RegionalLatencyTarget("kr-inet", "South Korea", "South Korea", "🇰🇷", "KR-17881", "203.231.233.131", port = 53),
+    RegionalLatencyTarget("us-spirit", "United States", "United States", "🇺🇸", "US-2711", "204.116.57.2", port = 53),
+    RegionalLatencyTarget("br-recife", "Brazil", "Recife", "🇧🇷", "BR-GVT", "186.215.192.243", port = 53),
+
     // Global catalog locations requested by the user. These are displayed in the dashboard,
     // but remain probe-disabled until a verified public endpoint exists for that location.
         RegionalLatencyTarget("catalog-af", "Afghanistan", "Afghanistan", "🇦🇫", "AF", null),
@@ -558,7 +572,7 @@ private fun probeTarget(
     // Some AWS/Ookla edges resolve correctly but reject a raw-IP socket probe because the
     // endpoint expects the original hostname/SNI. Retry once through HTTPS with the hostname
     // before marking the server as unavailable.
-    if (samples.isEmpty()) {
+    if (samples.isEmpty() && target.port == HTTPS_PORT) {
         measureHttpsLatency(network, hostname)?.let { samples += it }
     }
 

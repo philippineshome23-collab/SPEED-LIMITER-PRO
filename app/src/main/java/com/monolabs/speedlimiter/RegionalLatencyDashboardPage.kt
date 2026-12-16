@@ -68,7 +68,7 @@ internal fun RegionalLatencyDashboardPage(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("${orderedTargets.size} LOCATIONS", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("TAP SCAN TO UPDATE SERVERS", color = secondaryText, fontSize = 9.sp)
+                Text("LIVE IP AND LATENCY STATUS", color = secondaryText, fontSize = 9.sp)
             }
             Row(
                     modifier = Modifier
@@ -83,9 +83,6 @@ internal fun RegionalLatencyDashboardPage(
                     Text("↻", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Black)
                     Text(if (isRefreshing) "SCANNING" else "REFRESH", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black)
             }
-        }
-        googlePingMessage?.let { message ->
-            Text(message, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         visibleTargets.forEach { target ->
             val result = results[target.id]
