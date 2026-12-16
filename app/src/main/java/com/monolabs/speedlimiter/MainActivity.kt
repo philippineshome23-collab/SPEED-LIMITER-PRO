@@ -137,7 +137,8 @@ private suspend fun downloadAndInstallLatestApk(
         }
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val apkFile = File(updatesDir, "monolabs-latest.apk")
-        val connection = (URL(LATEST_APK_URL).openConnection() as HttpURLConnection).apply {
+        val cacheBustedUrl = "$LATEST_APK_URL?download=${System.currentTimeMillis()}"
+        val connection = (URL(cacheBustedUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 60_000
             instanceFollowRedirects = true
