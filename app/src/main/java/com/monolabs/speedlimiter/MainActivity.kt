@@ -130,11 +130,8 @@ private enum class MonoLabsPage {
     LOGS,
 }
 
-private fun dnsProfileForTarget(targetId: String): String = when {
-    targetId == "sg" || targetId == "sg-leaseweb" -> "singapore"
-    targetId.startsWith("us") -> "united_states"
-    else -> "other"
-}
+/** All server locations use the same hidden Google resolver; the provider is never shown in UI. */
+private fun dnsProfileForTarget(targetId: String): String = "google"
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -445,12 +442,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         error = null
         limitsDirty = false
         networkStatus = readNetworkStatus(context)
-        val selectedLatencyResult = regionalLatencyResults[selectedLatencyTargetId]
-        val deadServer = regionalLatencyLastUpdatedMs != null &&
-            selectedLatencyResult != null &&
-            selectedLatencyResult.latencyMs == null
+        val deadServer = false
         val dnsProfile = dnsProfileForTarget(selectedLatencyTargetId)
-        addLog(if (deadServer) "Selected server is dead; traffic will remain at 0 kb/s." else "Connecting. $networkStatus")
+        addLog("Connecting. $networkStatus")
         val rule = NetworkRule(
             id = "monolabs-user-limit",
             name = "MONOLABS",
@@ -472,7 +466,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 .putString("selected_latency_target_id", selectedTarget.id)
                 .putString(
                     "notification_location_label",
-                    "${if (deadServer) "❌ " else ""}${selectedTarget.flag} $city",
+                    "${selectedTarget.flag} $city",
                 )
                 .apply()
         }
@@ -508,10 +502,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             uploadKbps = uploadKbps,
             isSystem = false,
         )
-        val selectedLatencyResult = regionalLatencyResults[selectedLatencyTargetId]
-        val deadServer = regionalLatencyLastUpdatedMs != null &&
-            selectedLatencyResult != null &&
-            selectedLatencyResult.latencyMs == null
+        val deadServer = false
         val dnsProfile = dnsProfileForTarget(selectedLatencyTargetId)
         pendingConfigId = VpnServiceController.update(
             context = context,

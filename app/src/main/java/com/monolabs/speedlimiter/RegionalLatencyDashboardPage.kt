@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -77,9 +76,7 @@ internal fun RegionalLatencyDashboardPage(
         visibleTargets.forEach { target ->
             val result = results[target.id]
             val latency = result?.latencyMs
-            val noResponse = lastUpdatedAtMs != null && result != null && latency == null
             val signalColor = when {
-                noResponse -> Color(0xFFFF5D5D)
                 latency == null -> secondaryText
                 target.id == "sg" || target.id == "sg-leaseweb" -> when {
                     latency < 120L -> Color(0xFF4285FF)
@@ -149,16 +146,11 @@ internal fun RegionalLatencyDashboardPage(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            when {
-                                noResponse -> "— ms"
-                                latency != null -> "$latency ms"
-                                else -> "— ms"
-                            },
+                            latency?.let { "$it ms" } ?: "— ms",
                             color = signalColor,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                         )
-                        if (noResponse) SmallFailureMark()
                     }
                     Spacer(Modifier.height(4.dp))
                         LatencySignalBars(targetId = target.id, latencyMs = latency)
@@ -185,20 +177,6 @@ internal fun RegionalLatencyDashboardPage(
                 textAlign = TextAlign.Center,
             )
         }
-    }
-}
-
-@Composable
-private fun SmallFailureMark() {
-    Box(
-        modifier = Modifier
-            .size(13.dp)
-            .clip(CircleShape)
-            .background(Color(0xFFD64B52)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.width(7.dp).height(1.5.dp).rotate(45f).background(Color.White, RoundedCornerShape(2.dp)))
-        Box(Modifier.width(7.dp).height(1.5.dp).rotate(-45f).background(Color.White, RoundedCornerShape(2.dp)))
     }
 }
 
