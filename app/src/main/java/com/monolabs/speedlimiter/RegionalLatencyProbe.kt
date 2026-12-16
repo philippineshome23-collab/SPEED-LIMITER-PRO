@@ -36,6 +36,8 @@ internal data class RegionalLatencyResult(
  */
 internal val CLOUDFLARE_EDGE_TARGET =
     RegionalLatencyTarget("cloudflare-edge", "Global", "Cloudflare Edge", "☁️", "CLOUDFLARE-EDGE", "www.cloudflare.com")
+internal val CLOUDFLARE_LOS_ANGELES_TARGET =
+    RegionalLatencyTarget("cloudflare-los-angeles", "Cloudflare", "America/Los_Angeles (PST)", "☁️", "CLOUDFLARE-LAX-PST", "103.21.244.0")
 
 private val VERIFIED_LATENCY_TARGETS = listOf(
     RegionalLatencyTarget("us", "United States", "N. Virginia", "🇺🇸", "us-east-1", "s3.us-east-1.amazonaws.com"),
@@ -275,7 +277,7 @@ private fun probeTarget(
     val address = runCatching {
         network.getAllByName(hostname).firstOrNull { it is Inet4Address } as? Inet4Address
     }.getOrNull() ?: return RegionalLatencyResult(ipAddress = null, latencyMs = null)
-    if (target.id == "cloudflare-edge" && !isInCloudflareIpv4Range(address)) {
+    if (target.id in setOf("cloudflare-edge", "cloudflare-los-angeles") && !isInCloudflareIpv4Range(address)) {
         return RegionalLatencyResult(ipAddress = null, latencyMs = null)
     }
 

@@ -30,7 +30,8 @@ The `Global Locations` page makes lightweight TCP latency checks to 38 public AW
 endpoints and 42 public Ookla/Leaseweb test servers: Makati, Philippines, plus locations across
 the Americas, Europe, Asia, Africa, and Oceania. It resolves and displays each
 tested IP at runtime and shows measured latency with blue (strongest), green, and red tiers. The
-dashboard also probes the real Cloudflare Edge endpoint and accepts only addresses in the supplied
+dashboard also probes the real Cloudflare Edge endpoint and the explicit Cloudflare target
+`103.21.244.0` labeled `America/Los_Angeles (PST)`, accepting only addresses in the supplied
 Cloudflare ranges. A scan
 runs only when the user taps the lightning button; scans do not overlap, and the last successful IP
 is retained when a later probe temporarily fails. Choosing a row highlights a test target and labels
