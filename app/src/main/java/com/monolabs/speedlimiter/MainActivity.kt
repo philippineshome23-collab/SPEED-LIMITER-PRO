@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -92,6 +94,7 @@ import com.alphynia.pakomo.core.model.TargetScope
 import com.alphynia.pakomo.data.InstalledAppCatalog
 import com.alphynia.pakomo.data.PakomoPreferences
 import com.alphynia.pakomo.forwarding.FlowLog
+import com.alphynia.pakomo.vpn.MonolabsDnsServers
 import com.alphynia.pakomo.vpn.VpnServiceController
 import java.io.File
 import java.io.IOException
@@ -230,9 +233,6 @@ private enum class MonoLabsPage {
     WHATS_NEW,
     LOGS,
 }
-
-/** All server locations use the same hidden Google resolver; the provider is never shown in UI. */
-private fun dnsProfileForTarget(targetId: String): String = "google"
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -405,12 +405,30 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var speedTestDownload by remember { mutableStateOf<String?>(null) }
     var speedTestUpload by remember { mutableStateOf<String?>(null) }
     var speedTestLiveMbps by remember { mutableStateOf<Double?>(null) }
+    var speedTestJitterMs by remember { mutableStateOf<Long?>(null) }
+    var speedTestServerLabel by remember { mutableStateOf<String?>(null) }
+    var selectedSpeedTestProvider by remember {
+        mutableStateOf(
+            SpeedTestProvider.entries.firstOrNull {
+                it.name == uiPreferences.getString("speed_test_provider", "CLOUDFLARE")
+            } ?: SpeedTestProvider.CLOUDFLARE,
+        )
+    }
+    var showMlabDataConsent by remember { mutableStateOf(false) }
+    var mlabDataPolicyAccepted by remember {
+        mutableStateOf(uiPreferences.getBoolean("mlab_data_policy_accepted", false))
+    }
     var regionalLatencyResults by remember { mutableStateOf(emptyMap<String, RegionalLatencyResult>()) }
     var regionalLatencyRefreshing by remember { mutableStateOf(false) }
     var regionalLatencyLastUpdatedMs by remember { mutableStateOf<Long?>(null) }
     var regionalLatencyRefreshToken by remember { mutableStateOf(0) }
     var selectedLatencyTargetId by remember {
         mutableStateOf(uiPreferences.getString("selected_latency_target_id", "sg") ?: "sg")
+    }
+    var selectedDnsProfile by remember {
+        mutableStateOf(
+            MonolabsDnsServers.profile(uiPreferences.getString("dns_profile", "adguard") ?: "adguard").id,
+        )
     }
     var showAllLatencyTargets by remember { mutableStateOf(false) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
@@ -446,6 +464,26 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             .format(java.util.Date())
         connectionLogs.add(0, "$timestamp  $message")
         while (connectionLogs.size > 200) connectionLogs.removeAt(connectionLogs.lastIndex)
+    }
+
+    fun startSpeedTestNow() {
+        speedTestPhase = "STARTING"
+        speedTestResult = null
+        speedTestPingMs = null
+        speedTestJitterMs = null
+        speedTestDownload = null
+        speedTestUpload = null
+        speedTestServerLabel = null
+        speedTestLiveMbps = null
+        speedTestRunning = true
+    }
+
+    fun requestSpeedTestStart() {
+        if (selectedSpeedTestProvider == SpeedTestProvider.MLAB && !mlabDataPolicyAccepted) {
+            showMlabDataConsent = true
+        } else {
+            startSpeedTestNow()
+        }
     }
 
     val csvExporter = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -511,30 +549,79 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         }
     }
 
-    LaunchedEffect(speedTestRunning) {
+    LaunchedEffect(speedTestRunning, selectedSpeedTestProvider) {
         if (!speedTestRunning) return@LaunchedEffect
-        speedTestPhase = "PING"
-        speedTestLiveMbps = null
-        speedTestPingMs = withContext(Dispatchers.IO) { measurePingMs() }
-        speedTestPhase = "DOWNLOAD"
-        val downloadMbps = measureDownloadMbps { currentMbps ->
-            withContext(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
+        try {
+            when (selectedSpeedTestProvider) {
+                SpeedTestProvider.CLOUDFLARE -> {
+                    speedTestPhase = "PING"
+                    speedTestLiveMbps = null
+                    speedTestPingMs = withContext(Dispatchers.IO) { measurePingMs() }
+                    speedTestPhase = "DOWNLOAD"
+                    val downloadMbps = measureDownloadMbps { currentMbps ->
+                        withContext(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
+                    }
+                    speedTestDownload = downloadMbps?.let(::formatMegabitsPerSecond)
+                    speedTestPhase = "UPLOAD"
+                    speedTestLiveMbps = null
+                    val uploadMbps = measureUploadMbps { currentMbps ->
+                        withContext(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
+                    }
+                    speedTestUpload = uploadMbps?.let(::formatMegabitsPerSecond)
+                    speedTestLiveMbps = uploadMbps ?: downloadMbps
+                }
+                SpeedTestProvider.MLAB -> {
+                    val result = runMlabNdt7Test(
+                        onPhase = { phase ->
+                            scope.launch(Dispatchers.Main.immediate) {
+                                speedTestPhase = phase
+                                if (phase == "UPLOAD" || phase == "DOWNLOAD") speedTestLiveMbps = null
+                            }
+                        },
+                        onProgress = { currentMbps ->
+                            scope.launch(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
+                        },
+                    )
+                    speedTestPingMs = result.pingMs
+                    speedTestDownload = result.downloadMbps?.let(::formatMegabitsPerSecond)
+                    speedTestUpload = result.uploadMbps?.let(::formatMegabitsPerSecond)
+                    speedTestServerLabel = result.serverLabel
+                    speedTestLiveMbps = result.uploadMbps ?: result.downloadMbps
+                }
+                SpeedTestProvider.LIBRESPEED -> {
+                    val result = runLibreSpeedTest(
+                        onPhase = { phase ->
+                            scope.launch(Dispatchers.Main.immediate) {
+                                speedTestPhase = phase
+                                if (phase == "UPLOAD" || phase == "DOWNLOAD") speedTestLiveMbps = null
+                            }
+                        },
+                        onProgress = { currentMbps ->
+                            scope.launch(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
+                        },
+                    )
+                    speedTestPingMs = result.pingMs
+                    speedTestJitterMs = result.jitterMs
+                    speedTestDownload = result.downloadMbps?.let(::formatMegabitsPerSecond)
+                    speedTestUpload = result.uploadMbps?.let(::formatMegabitsPerSecond)
+                    speedTestServerLabel = result.serverLabel
+                    speedTestLiveMbps = result.uploadMbps ?: result.downloadMbps
+                }
+            }
+            speedTestResult = if (speedTestDownload == null && speedTestUpload == null) {
+                "No speed result was returned. Check the connection and try another test provider."
+            } else {
+                null
+            }
+            speedTestPhase = if (speedTestResult == null) "DONE" else "FAILED"
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            speedTestResult = failure.localizedMessage ?: "Network test failed. Check the connection and try again."
+            speedTestPhase = "FAILED"
+        } finally {
+            speedTestRunning = false
         }
-        speedTestDownload = downloadMbps?.let(::formatMegabitsPerSecond)
-        speedTestPhase = "UPLOAD"
-        speedTestLiveMbps = null
-        val uploadMbps = measureUploadMbps { currentMbps ->
-            withContext(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
-        }
-        speedTestUpload = uploadMbps?.let(::formatMegabitsPerSecond)
-        speedTestLiveMbps = uploadMbps ?: downloadMbps
-        speedTestResult = if (speedTestDownload == null && speedTestUpload == null) {
-            "Network test failed. Check your Wi-Fi or mobile data connection."
-        } else {
-            null
-        }
-        speedTestRunning = false
-        speedTestPhase = if (speedTestResult == null) "DONE" else "FAILED"
     }
 
     fun startVpn() {
@@ -555,7 +642,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         limitsDirty = false
         networkStatus = readNetworkStatus(context)
         val deadServer = false
-        val dnsProfile = dnsProfileForTarget(selectedLatencyTargetId)
+        val dnsProfile = selectedDnsProfile
         addLog("Connecting. $networkStatus")
         val rule = NetworkRule(
             id = "monolabs-user-limit",
@@ -594,7 +681,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         )
     }
 
-    LaunchedEffect(runtime.stage, download, upload, downloadUnit, uploadUnit, limitsDirty) {
+    LaunchedEffect(runtime.stage, download, upload, downloadUnit, uploadUnit, limitsDirty, selectedDnsProfile) {
         if (runtime.stage != EngineStage.FORWARDING || !limitsDirty) return@LaunchedEffect
         delay(300)
         val downloadKbps = speedLimitKbps(download, downloadUnit)
@@ -615,7 +702,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             isSystem = false,
         )
         val deadServer = false
-        val dnsProfile = dnsProfileForTarget(selectedLatencyTargetId)
+        val dnsProfile = selectedDnsProfile
         pendingConfigId = VpnServiceController.update(
             context = context,
             scope = TargetScope.APPLICATIONS,
@@ -752,6 +839,14 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                                 "Update failed: ${it.message ?: "download unavailable"}"
                             },
                         )
+                    }
+                },
+                selectedDnsProfileId = selectedDnsProfile,
+                onSelectDnsProfile = { profileId ->
+                    selectedDnsProfile = MonolabsDnsServers.profile(profileId).id
+                    uiPreferences.edit().putString("dns_profile", selectedDnsProfile).apply()
+                    if (runtime.stage == EngineStage.FORWARDING || runtime.stage == EngineStage.STARTING) {
+                        limitsDirty = true
                     }
                 },
             )
@@ -895,22 +990,31 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             }
             MonoLabsPage.SPEED_TEST -> item {
                 SpeedTestPage(
+                    provider = selectedSpeedTestProvider,
+                    onProviderChange = { provider ->
+                        if (!speedTestRunning) {
+                            selectedSpeedTestProvider = provider
+                            uiPreferences.edit().putString("speed_test_provider", provider.name).apply()
+                            speedTestResult = null
+                            speedTestPingMs = null
+                            speedTestJitterMs = null
+                            speedTestDownload = null
+                            speedTestUpload = null
+                            speedTestServerLabel = null
+                            speedTestLiveMbps = null
+                            speedTestPhase = "READY"
+                        }
+                    },
                     measuring = speedTestRunning,
                     phase = speedTestPhase,
                     result = speedTestResult,
                     pingMs = speedTestPingMs,
+                    jitterMs = speedTestJitterMs,
                     download = speedTestDownload,
                     upload = speedTestUpload,
+                    serverLabel = speedTestServerLabel,
                     liveSpeedMbps = speedTestLiveMbps,
-                    onStart = {
-                        speedTestPhase = "STARTING"
-                        speedTestResult = null
-                        speedTestPingMs = null
-                        speedTestDownload = null
-                        speedTestUpload = null
-                        speedTestLiveMbps = null
-                        speedTestRunning = true
-                    },
+                    onStart = ::requestSpeedTestStart,
                 )
             }
             MonoLabsPage.CELLULAR_STATUS -> item {
@@ -1002,6 +1106,43 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             onNavigate = { page = it },
         )
     }
+    if (showMlabDataConsent) {
+        AlertDialog(
+            onDismissRequest = { showMlabDataConsent = false },
+            title = { Text("M-LAB TEST DATA") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "M-Lab may collect your public IP address, test time, connection measurements, and app metadata. Its test data is published for research and retained indefinitely. Continue only if you agree.",
+                        color = SecondaryText,
+                        fontSize = 12.sp,
+                    )
+                    TextButton(
+                        onClick = {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MLAB_DATA_POLICY_URL)))
+                        },
+                    ) {
+                        Text("READ M-LAB PRIVACY POLICY")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        mlabDataPolicyAccepted = true
+                        uiPreferences.edit().putBoolean("mlab_data_policy_accepted", true).apply()
+                        showMlabDataConsent = false
+                        startSpeedTestNow()
+                    },
+                ) {
+                    Text("AGREE & START")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMlabDataConsent = false }) { Text("NOT NOW") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -1077,8 +1218,11 @@ private fun Header(
     onToggleDarkMode: () -> Unit,
     onClearLogs: () -> Unit,
     onUpdateApp: () -> Unit,
+    selectedDnsProfileId: String,
+    onSelectDnsProfile: (String) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    var dnsDialogOpen by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Image(
             painter = painterResource(R.drawable.monolabs_intro_character),
@@ -1145,6 +1289,13 @@ private fun Header(
                     },
                 )
                 DropdownMenuItem(
+                    text = { Text("VPN DNS · ${MonolabsDnsServers.profile(selectedDnsProfileId).label}") },
+                    onClick = {
+                        dnsDialogOpen = true
+                        menuExpanded = false
+                    },
+                )
+                DropdownMenuItem(
                     text = { Text("Cellular Status") },
                     onClick = {
                         onPageChange(MonoLabsPage.CELLULAR_STATUS)
@@ -1196,6 +1347,47 @@ private fun Header(
             }
         }
     }
+    if (dnsDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { dnsDialogOpen = false },
+            title = { Text("VPN DNS PROFILE") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "AdGuard is the default for app ad/tracker filtering. DNS filtering cannot reliably remove YouTube ads, and changing DNS does not increase raw download speed.",
+                        color = SecondaryText,
+                        fontSize = 12.sp,
+                    )
+                    MonolabsDnsServers.profiles.forEach { profile ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (profile.id == selectedDnsProfileId) Color(0xFF15363B) else Field)
+                                .clickable {
+                                    onSelectDnsProfile(profile.id)
+                                    dnsDialogOpen = false
+                                }
+                                .padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(profile.label, color = PrimaryText, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                if (profile.id == selectedDnsProfileId) {
+                                    Text("ACTIVE", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Text(profile.servers.joinToString(" · "), color = Cyan, fontSize = 11.sp)
+                            Text(profile.description, color = SecondaryText, fontSize = 10.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { dnsDialogOpen = false }) { Text("CLOSE") }
+            },
+        )
+    }
     Spacer(Modifier.height(14.dp))
     Row(
         modifier = Modifier
@@ -1213,12 +1405,16 @@ private fun Header(
 
 @Composable
 private fun SpeedTestPage(
+    provider: SpeedTestProvider,
+    onProviderChange: (SpeedTestProvider) -> Unit,
     measuring: Boolean,
     phase: String,
     result: String?,
     pingMs: Long?,
+    jitterMs: Long?,
     download: String?,
     upload: String?,
+    serverLabel: String?,
     liveSpeedMbps: Double?,
     onStart: () -> Unit,
 ) {
@@ -1227,93 +1423,104 @@ private fun SpeedTestPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("NETWORK SPEED", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        val (liveValue, liveUnit) = liveSpeedMbps?.let(::formatLiveSpeedReadout) ?: ("—" to "Mbps")
-        val targetProgress = when {
-            measuring && phase == "PING" -> 0.18f
-            measuring && phase == "DOWNLOAD" -> 0.52f
-            measuring && phase == "UPLOAD" -> 0.82f
-            phase == "DONE" -> 1f
-            else -> 0.06f
-        }
-        val animatedProgress by animateFloatAsState(
-            targetValue = targetProgress,
-            animationSpec = tween(durationMillis = 650),
-            label = "speed-ring-progress",
-        )
-        val rotationTransition = rememberInfiniteTransition(label = "speed-ring-rotation")
-        val highlightRotation by rotationTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1150),
-            ),
-            label = "speed-ring-highlight",
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(242.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(
-                modifier = Modifier
-                    .size(220.dp)
-                    .padding(8.dp),
-            ) {
-                val ring = Stroke(width = 24f, cap = StrokeCap.Round)
-                drawArc(
-                    color = Field,
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    style = ring,
-                )
-                drawArc(
-                    color = if (measuring) Cyan else Color(0xFF39D98A),
-                    startAngle = -90f,
-                    sweepAngle = 360f * animatedProgress,
-                    useCenter = false,
-                    style = ring,
-                )
-                if (measuring) {
-                    drawArc(
-                        color = Color.White.copy(alpha = 0.9f),
-                        startAngle = highlightRotation - 90f,
-                        sweepAngle = 34f,
-                        useCenter = false,
-                        style = Stroke(width = 7f, cap = StrokeCap.Round),
-                    )
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            SpeedTestProvider.entries.forEach { option ->
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (provider == option) Color(0xFF16353B) else Card)
+                        .border(1.dp, if (provider == option) Cyan else Color(0xFF3A3A3A), RoundedCornerShape(14.dp))
+                        .clickable(enabled = !measuring) { onProviderChange(option) }
+                        .padding(horizontal = 7.dp, vertical = 11.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(option.label, color = if (provider == option) Cyan else PrimaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(if (provider == option) "SELECTED" else "CHOOSE", color = SecondaryText, fontSize = 8.sp, letterSpacing = 0.7.sp)
                 }
             }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    liveValue,
-                    color = PrimaryText,
-                    fontSize = 43.sp,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1,
-                )
-                Text(liveUnit, color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (measuring) phase else if (phase == "DONE") "COMPLETE" else phase,
-                    color = SecondaryText,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                )
-            }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SpeedResultCard("PING", pingMs?.let { "$it ms" } ?: "—", Cyan, Modifier.weight(1f))
-            SpeedResultCard("DOWNLOAD", download ?: "—", Color(0xFF59D6AA), Modifier.weight(1f))
-            SpeedResultCard("UPLOAD", upload ?: "—", Color(0xFFF2C811), Modifier.weight(1f))
+        Text(provider.description, color = SecondaryText, fontSize = 11.sp)
+
+        if (provider == SpeedTestProvider.CLOUDFLARE) {
+            val (liveValue, liveUnit) = liveSpeedMbps?.let(::formatLiveSpeedReadout) ?: ("—" to "Mbps")
+            val targetProgress = when {
+                measuring && phase == "PING" -> 0.18f
+                measuring && phase == "DOWNLOAD" -> 0.52f
+                measuring && phase == "UPLOAD" -> 0.82f
+                phase == "DONE" -> 1f
+                else -> 0.06f
+            }
+            val animatedProgress by animateFloatAsState(
+                targetValue = targetProgress,
+                animationSpec = tween(durationMillis = 650),
+                label = "speed-ring-progress",
+            )
+            val rotationTransition = rememberInfiniteTransition(label = "speed-ring-rotation")
+            val highlightRotation by rotationTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(animation = tween(durationMillis = 1150)),
+                label = "speed-ring-highlight",
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth().height(242.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.size(220.dp).padding(8.dp)) {
+                    val ring = Stroke(width = 24f, cap = StrokeCap.Round)
+                    drawArc(Field, -90f, 360f, false, style = ring)
+                    drawArc(if (measuring) Cyan else Color(0xFF39D98A), -90f, 360f * animatedProgress, false, style = ring)
+                    if (measuring) {
+                        drawArc(Color.White.copy(alpha = 0.9f), highlightRotation - 90f, 34f, false, style = Stroke(width = 7f, cap = StrokeCap.Round))
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text(liveValue, color = PrimaryText, fontSize = 43.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    Text(liveUnit, color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(if (measuring) phase else if (phase == "DONE") "COMPLETE" else phase, color = SecondaryText, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SpeedResultCard("PING", pingMs?.let { "$it ms" } ?: "—", Cyan, Modifier.weight(1f))
+                SpeedResultCard("DOWNLOAD", download ?: "—", Color(0xFF59D6AA), Modifier.weight(1f))
+                SpeedResultCard("UPLOAD", upload ?: "—", Color(0xFFF2C811), Modifier.weight(1f))
+            }
+        } else {
+            val liveReadout = liveSpeedMbps?.let(::formatMegabitsPerSecond) ?: "—"
+            val progress = when {
+                measuring && phase.contains("DISCOVER") -> 0.12f
+                measuring && phase.contains("FINDING") -> 0.12f
+                measuring && phase.contains("PING") -> 0.25f
+                measuring && phase == "DOWNLOAD" -> 0.55f
+                measuring && phase == "UPLOAD" -> 0.82f
+                phase == "DONE" -> 1f
+                else -> 0f
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card)
+                    .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(20.dp)).padding(17.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(if (provider == SpeedTestProvider.MLAB) "M-LAB NDT7 MEASUREMENT" else "LIBRESPEED MEASUREMENT", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(if (measuring) phase else if (phase == "DONE") "TEST COMPLETE" else phase, color = SecondaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+                LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth(), color = Cyan, trackColor = Field)
+                Text("LIVE THROUGHPUT  ·  $liveReadout", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                if (!serverLabel.isNullOrBlank()) Text("Test server: $serverLabel", color = SecondaryText, fontSize = 11.sp)
+                if (provider == SpeedTestProvider.MLAB) {
+                    Text("NDT7 download and upload run as separate secure WebSocket tests.", color = SecondaryText, fontSize = 10.sp)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SpeedResultCard("PING", pingMs?.let { "$it ms" } ?: "—", Cyan, Modifier.weight(1f))
+                SpeedResultCard("JITTER", jitterMs?.let { "$it ms" } ?: "—", Color(0xFF80B8FF), Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SpeedResultCard("DOWNLOAD", download ?: "—", Color(0xFF59D6AA), Modifier.weight(1f))
+                SpeedResultCard("UPLOAD", upload ?: "—", Color(0xFFF2C811), Modifier.weight(1f))
+            }
         }
         if (result != null) {
             Text(result, color = Color(0xFFFF7777), fontSize = 12.sp)

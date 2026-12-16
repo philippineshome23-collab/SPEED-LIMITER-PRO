@@ -14,11 +14,14 @@ contains per-app traffic totals, a chart view, and CSV export. These usage repor
 attributed by MONOLABS during the current VPN session; they are not historical device-wide usage
 reports.
 
-The menu includes a real network speed test that measures latency, download, and upload using
-cache-busted transfers through Cloudflare's public `speed.cloudflare.com` endpoints. Download and
-upload samples use larger controlled payloads, live progress updates, and HTTP response validation
-to reduce cached or incomplete readings. It works independently of the VPN mode on Wi-Fi or mobile
-data. SIM/carrier and signal-strength details use Android's phone/location data when available,
+The menu includes a provider-selectable speed test: Cloudflare uses cache-busted transfers through
+`speed.cloudflare.com`; M-Lab uses the nearest server returned by its Locate API and the NDT7 secure
+WebSocket download/upload protocol; LibreSpeed discovers its public backend list, selects the fastest
+responding server, measures ping/jitter with `empty.php`, downloads `garbage.php?ckSize=10`, and
+uploads a 10 MiB payload to `empty.php`. Cloudflare retains the original circular live-Mbps gauge;
+M-Lab and LibreSpeed use separate progress and metric-card layouts. The first M-Lab run asks the user
+to acknowledge M-Lab's data policy before sending a test. Tests work independently of the VPN mode on
+Wi-Fi or mobile data. SIM/carrier and signal-strength details use Android's phone/location data when available,
 with TelephonyManager and Wi-Fi RSSI fallbacks when the primary cell-info list is empty. Android
 does not expose a reliable cell-tower distance to this app, and Android controls its VPN status
 indicator and required foreground notification.
@@ -53,18 +56,15 @@ animated MONOLABS title and three blue loading dots. The mascot points toward a 
 card describing the free server trial, faster servers, and no payment. Tapping `CONTINUE` opens
 the home screen; the intro does not leave the launch screen automatically.
 
-While MONOLABS VPN is active, selected apps use the shared IPv4 AdGuard DNS resolver
-(`94.140.14.14`) across every server profile for AdGuard's default ad/tracker filtering. The resolver
-is not region-specific, and the dashboard's direct latency probes to AWS and Ookla test endpoints
-bypass it. The app does not configure `1.1.1.1` as a MONOLABS VPN resolver. This is a classic DNS
-endpoint, separate
-from Android's system-wide Private DNS setting. Apps that use
-their own encrypted DNS (DoH/DoT) may bypass this filtering. Cloudflare Families and Quad9 provide
-malware/phishing and/or adult-content filtering, not general ad blocking; Mullvad's public DNS
-service was discontinued in November 2026, so none is used as an ad-filtering fallback. DNS
-filtering cannot remove every ad, especially ads served from the same domains as app content or
-embedded directly in video, and may affect app connectivity. It does not increase mobile radio
-signal or guarantee faster data, and does not bypass carrier billing or data-plan limits. See the
+While MONOLABS VPN is active, the menu's VPN DNS picker defaults to AdGuard DNS
+(`94.140.14.14`, `94.140.15.15`) for ad/tracker-domain filtering. Google Public DNS
+(`8.8.8.8`, `8.8.4.4`), Cloudflare (`1.1.1.1`, `1.0.0.1`), and Quad9
+(`9.9.9.9`, `149.112.112.112`) are optional alternatives; choosing one resolver profile replaces
+the other rather than mixing providers. Google, Cloudflare, and Quad9 do not provide general ad
+blocking. AdGuard can filter many app ad domains, but DNS filtering cannot reliably block YouTube
+ads or ads served from the same domains as app content. Apps that use their own encrypted DNS
+(DoH/DoT) may bypass filtering. Resolver selection affects domain lookups, not raw connection
+throughput or mobile radio signal, and does not bypass carrier billing or data-plan limits. See the
 [AdGuard DNS endpoint list](https://adguard-dns.io/kb/general/dns-providers/),
 [Control D free resolver documentation](https://docs.controld.com/docs/free-dns),
 [Cloudflare's resolver feature list](https://developers.cloudflare.com/1.1.1.1/ip-addresses/),
@@ -78,7 +78,8 @@ indicator, and apps cannot write custom text into the system status bar.
 MONOLABS also schedules a high-priority `MONOLABS WHAT'S NEW` notification after a random delay
 between 3 seconds and 15 minutes, rescheduling after each reminder and after device restart. Android
 may defer alarms while the device is idle, and the user must allow MONOLABS notifications for banners
-to appear.
+to appear. The What's New page is intentionally omitted from the menu; tapping its reminder
+notification opens the page.
 
 ## Build
 
