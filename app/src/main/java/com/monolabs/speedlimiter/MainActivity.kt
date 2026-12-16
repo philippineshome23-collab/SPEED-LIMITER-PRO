@@ -511,13 +511,23 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     }
 
     LaunchedEffect(Unit) {
-        val result = withContext(Dispatchers.IO) {
-            catalog.load(emptySet(), emptyMap())
+        try {
+            val result = withContext(Dispatchers.IO) {
+                catalog.load(emptySet(), emptyMap())
+            }
+            apps = result.apps.map { it.copy(isSelected = true) }
+            selectedPackages = result.apps.mapTo(linkedSetOf(), InstalledApp::packageName)
+            preferences.writeSelectedPackages(selectedPackages)
+            if (result.apps.isEmpty()) {
+                error = "No apps were found. Check app access in Android Settings and try again."
+            }
+        } catch (failure: Exception) {
+            error = "Couldn't load installed apps: ${failure.localizedMessage ?: "Please try again."}"
+            apps = emptyList()
+            selectedPackages = emptySet()
+        } finally {
+            appCatalogLoaded = true
         }
-        apps = result.apps.map { it.copy(isSelected = true) }
-        selectedPackages = result.apps.mapTo(linkedSetOf(), InstalledApp::packageName)
-        preferences.writeSelectedPackages(selectedPackages)
-        appCatalogLoaded = true
     }
 
     LaunchedEffect(page, networkStatus) {
@@ -927,7 +937,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                                     .clip(CircleShape)
                                     .background(Brush.verticalGradient(centerColors))
                                     .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape)
-                                    .clickable(enabled = !connecting && (connected || appCatalogLoaded)) {
+                                    .clickable(enabled = !connecting) {
                                         if (connected) {
                                             VpnServiceController.stop(context)
                                         } else if (
