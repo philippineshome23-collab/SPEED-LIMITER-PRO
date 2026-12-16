@@ -47,6 +47,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -113,7 +114,10 @@ private object MonoLabsUi {
 private const val LATEST_APK_URL =
     "https://github.com/philippineshome23-collab/SPEED-LIMITER-PRO/raw/main/downloads/monolabs-debug.apk"
 
-private suspend fun downloadAndInstallLatestApk(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
+private suspend fun downloadAndInstallLatestApk(
+    context: Context,
+    onProgress: suspend (Int) -> Unit,
+): Result<Unit> = withContext(Dispatchers.IO) {
     runCatching {
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val apkFile = File(updatesDir, "monolabs-latest.apk")
@@ -125,9 +129,29 @@ private suspend fun downloadAndInstallLatestApk(context: Context): Result<Unit> 
         }
         try {
             check(connection.responseCode in 200..299) { "APK download failed (${connection.responseCode})" }
+            val totalBytes = connection.contentLengthLong
+            var downloadedBytes = 0L
+            var lastProgress = 0
+            onProgress(1)
             connection.inputStream.use { input ->
-                apkFile.outputStream().use { output -> input.copyTo(output) }
+                apkFile.outputStream().use { output ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        downloadedBytes += count
+                        if (totalBytes > 0L) {
+                            val progress = ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(1, 99)
+                            if (progress > lastProgress) {
+                                lastProgress = progress
+                                onProgress(progress)
+                            }
+                        }
+                    }
+                }
             }
+            onProgress(100)
         } finally {
             connection.disconnect()
         }
@@ -318,6 +342,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var pendingConfigId by remember { mutableStateOf<Long?>(null) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var appUpdateStatus by remember { mutableStateOf<String?>(null) }
+    var appUpdateProgress by remember { mutableStateOf<Int?>(null) }
     val connectionLogs = remember { mutableStateListOf<String>() }
     var networkStatus by remember { mutableStateOf(readNetworkStatus(context)) }
     var speedTestRunning by remember { mutableStateOf(false) }
@@ -660,12 +685,21 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 },
                 onClearLogs = { connectionLogs.clear() },
                 onUpdateApp = {
-                    appUpdateStatus = "Downloading latest app update..."
+                    appUpdateProgress = 1
+                    appUpdateStatus = "Downloading latest app update... 1%"
                     scope.launch {
-                        val result = downloadAndInstallLatestApk(context)
+                        val result = downloadAndInstallLatestApk(context) { progress ->
+                            withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                appUpdateProgress = progress
+                                appUpdateStatus = "Downloading latest app update... $progress%"
+                            }
+                        }
                         appUpdateStatus = result.fold(
-                            onSuccess = { "Installer opened. Complete the Android update." },
-                            onFailure = { "Update failed: ${it.message ?: "download unavailable"}" },
+                            onSuccess = { "Download complete at 100%. Confirm the Android installer." },
+                            onFailure = {
+                                appUpdateProgress = null
+                                "Update failed: ${it.message ?: "download unavailable"}"
+                            },
                         )
                     }
                 },
@@ -676,6 +710,14 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             item {
                 appUpdateStatus?.let { status ->
                     Text(status, color = SecondaryText, fontSize = 11.sp)
+                }
+                appUpdateProgress?.let { progress ->
+                    LinearProgressIndicator(
+                        progress = progress / 100f,
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Cyan,
+                        trackColor = Field,
+                    )
                 }
             }
             item {
