@@ -35,7 +35,7 @@ internal data class RegionalLatencyResult(
  * Endpoint IPs are resolved at runtime because addresses can change and vary by network.
  */
 internal val CLOUDFLARE_EDGE_TARGET =
-    RegionalLatencyTarget("cloudflare-edge", "Global", "Cloudflare Edge", "☁️", "CLOUDFLARE-EDGE", "www.cloudflare.com")
+    RegionalLatencyTarget("cloudflare-edge", "Global", "Cloudflare Edge", "M", "CLOUDFLARE-EDGE", "www.cloudflare.com")
 internal val CLOUDFLARE_LOS_ANGELES_TARGET =
     RegionalLatencyTarget("cloudflare-los-angeles", "Cloudflare", "America/Los_Angeles (PST)", "☁️", "CLOUDFLARE-LAX-PST", "103.21.244.0")
 internal val CLOUDFLARE_ULTRA_TARGET =
