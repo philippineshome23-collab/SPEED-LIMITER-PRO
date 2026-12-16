@@ -75,6 +75,11 @@ The Android VPN consent screen is shown before traffic is routed. The notificati
 uses the selected test location; Android still controls its app attribution line and VPN key
 indicator, and apps cannot write custom text into the system status bar.
 
+MONOLABS also schedules a high-priority `MONOLABS WHAT'S NEW` notification after a random delay
+between 3 seconds and 15 minutes, rescheduling after each reminder and after device restart. Android
+may defer alarms while the device is idle, and the user must allow MONOLABS notifications for banners
+to appear.
+
 ## Build
 
 Open the project in Android Studio and build the `app` debug variant, or download the debug APK

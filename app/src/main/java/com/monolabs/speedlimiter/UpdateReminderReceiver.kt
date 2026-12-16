@@ -11,6 +11,13 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.alphynia.pakomo.R
+import kotlin.random.Random
+
+internal const val MIN_WHATS_NEW_DELAY_MS = 3_000L
+internal const val MAX_WHATS_NEW_DELAY_MS = 15L * 60L * 1_000L
+
+internal fun randomizedWhatsNewDelayMs(random: Random = Random.Default): Long =
+    random.nextLong(MIN_WHATS_NEW_DELAY_MS, MAX_WHATS_NEW_DELAY_MS + 1L)
 
 internal class UpdateReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -19,34 +26,38 @@ internal class UpdateReminderReceiver : BroadcastReceiver() {
             return
         }
 
-        createChannel(context)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            NotificationManagerCompat.from(context).areNotificationsEnabled()
-        ) {
-            val openApp = PendingIntent.getActivity(
-                context,
-                22080,
-                Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_WHATS_NEW, true),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_monolabs)
-                .setContentTitle("MONOLABS SERVER WHAT'S NEW")
-                .setContentText("New server locations and fixed server updates are ready.")
-                .setStyle(NotificationCompat.BigTextStyle().bigText("Open MONOLABS to see added server locations, fixed servers, and the latest update."))
-                .setContentIntent(openApp)
-                .setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-                .build()
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        try {
+            createChannel(context)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                NotificationManagerCompat.from(context).areNotificationsEnabled()
+            ) {
+                val openApp = PendingIntent.getActivity(
+                    context,
+                    22080,
+                    Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_WHATS_NEW, true),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_monolabs)
+                    .setContentTitle("MONOLABS WHAT'S NEW")
+                    .setContentText("See the latest MONOLABS updates and server locations.")
+                    .setStyle(NotificationCompat.BigTextStyle().bigText("Open MONOLABS to see added server locations, fixed servers, and the latest update."))
+                    .setContentIntent(openApp)
+                    .setAutoCancel(true)
+                    .setOnlyAlertOnce(false)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .build()
+                NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            }
+        } finally {
+            schedule(context)
         }
     }
 
     companion object {
-        private const val CHANNEL_ID = "monolabs_updates"
+        private const val CHANNEL_ID = "monolabs_whats_new_v2"
         private const val NOTIFICATION_ID = 22080
         private const val REQUEST_CODE = 22080
-        private const val REMINDER_INTERVAL_MS = 80L * 60L * 1000L
 
         fun schedule(context: Context) {
             val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
@@ -57,10 +68,10 @@ internal class UpdateReminderReceiver : BroadcastReceiver() {
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            alarmManager.setInexactRepeating(
+            val triggerAtMs = System.currentTimeMillis() + randomizedWhatsNewDelayMs()
+            alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
-                System.currentTimeMillis() + REMINDER_INTERVAL_MS,
-                REMINDER_INTERVAL_MS,
+                triggerAtMs,
                 pendingIntent,
             )
         }
@@ -69,10 +80,10 @@ internal class UpdateReminderReceiver : BroadcastReceiver() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "MONOLABS updates",
-                    NotificationManager.IMPORTANCE_DEFAULT,
+                    "MONOLABS What's New",
+                    NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
-                    description = "Periodic MONOLABS APK update reminders"
+                    description = "Randomized MONOLABS What's New notifications"
                 }
                 context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
             }
