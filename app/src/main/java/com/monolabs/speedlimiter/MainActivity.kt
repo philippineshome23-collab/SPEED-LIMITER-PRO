@@ -426,7 +426,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         mutableStateOf(uiPreferences.getString("selected_latency_target_id", "sg") ?: "sg")
     }
     val selectedDnsProfile = MonolabsDnsServers.profile("cloudflare").id
-    var showAllLatencyTargets by remember { mutableStateOf(false) }
+    var showAllLatencyTargets by remember { mutableStateOf(true) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
     var cellularError by remember { mutableStateOf<String?>(null) }
     SideEffect { MonoLabsUi.darkMode = darkMode }
