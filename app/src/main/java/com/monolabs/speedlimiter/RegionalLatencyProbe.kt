@@ -555,6 +555,13 @@ private fun probeTarget(
         }
     }
 
+    // Some AWS/Ookla edges resolve correctly but reject a raw-IP socket probe because the
+    // endpoint expects the original hostname/SNI. Retry once through HTTPS with the hostname
+    // before marking the server as unavailable.
+    if (samples.isEmpty()) {
+        measureHttpsLatency(network, hostname)?.let { samples += it }
+    }
+
     val latency = samples.sorted().getOrNull(samples.size / 2)
     val location = if (target.id == "cloudflare-ultra") fetchCloudflareIpLocation(address.hostAddress ?: target.hostname.orEmpty()) else null
     return RegionalLatencyResult(
@@ -565,6 +572,26 @@ private fun probeTarget(
         country = location?.optString("country")?.takeIf { it.isNotBlank() },
     )
 }
+
+private fun measureHttpsLatency(network: Network, hostname: String): Long? = runCatching {
+    val connection = network.openConnection(URL("https://$hostname/")).let {
+        (it as HttpURLConnection).apply {
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = CONNECT_TIMEOUT_MS
+            requestMethod = "HEAD"
+            instanceFollowRedirects = false
+            useCaches = false
+            setRequestProperty("User-Agent", "MONOLABS-SpeedLimiter/1.0")
+        }
+    }
+    val startedAt = System.nanoTime()
+    try {
+        connection.responseCode
+        (System.nanoTime() - startedAt) / 1_000_000L
+    } finally {
+        connection.disconnect()
+    }
+}.getOrNull()
 
 private fun resolveIpv4Address(network: Network?, hostname: String): Inet4Address? {
     fun choose(addresses: Array<InetAddress>?): Inet4Address? {
