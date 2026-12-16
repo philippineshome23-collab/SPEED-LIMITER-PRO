@@ -1144,13 +1144,6 @@ private fun Header(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("What's New") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.WHATS_NEW)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
                     text = { Text("App Data Usage") },
                     onClick = {
                         onPageChange(MonoLabsPage.APP_USAGE)
