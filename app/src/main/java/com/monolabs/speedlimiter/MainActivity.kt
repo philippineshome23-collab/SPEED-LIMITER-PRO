@@ -126,6 +126,7 @@ private enum class MonoLabsPage {
     SPEED_TEST,
     CELLULAR_STATUS,
     REGIONAL_LATENCY_DASHBOARD,
+    SERVER_UPDATE,
     LOGS,
 }
 
@@ -136,6 +137,10 @@ private fun dnsProfileForTarget(targetId: String): String = when {
 }
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_OPEN_SERVER_UPDATE = "open_server_update"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(16, 16, 16)
@@ -246,6 +251,7 @@ private fun MonoLabsIntroScreen(onContinue: () -> Unit) {
 @Composable
 private fun MonoLabsScreen(activity: ComponentActivity) {
     val context = LocalContext.current
+    val openServerUpdate = activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_SERVER_UPDATE, false) == true
     val preferences = remember { PakomoPreferences(context) }
     val catalog = remember { InstalledAppCatalog(context) }
     val uiPreferences = remember {
@@ -275,7 +281,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         mutableStateOf(limitPreferences.getString("upload_unit", "Mb/s") ?: "Mb/s")
     }
     var error by remember { mutableStateOf<String?>(null) }
-    var page by remember { mutableStateOf(MonoLabsPage.HOME) }
+    var page by remember { mutableStateOf(if (openServerUpdate) MonoLabsPage.SERVER_UPDATE else MonoLabsPage.HOME) }
     var darkMode by remember { mutableStateOf(uiPreferences.getBoolean("dark_mode", true)) }
     var limitsDirty by remember { mutableStateOf(false) }
     var pendingConfigId by remember { mutableStateOf<Long?>(null) }
@@ -875,6 +881,19 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                             addLog("Location selected: $city")
                         }
                     },
+                )
+            }
+            MonoLabsPage.SERVER_UPDATE -> item {
+                ServerUpdatePage(
+                    darkMode = darkMode,
+                    onApply = {
+                        selectedLatencyTargetId = "ph-manila3"
+                        uiPreferences.edit()
+                            .putString("selected_latency_target_id", "ph-manila3")
+                            .putString("notification_location_label", "🇵🇭 Philippines Manila 3")
+                            .apply()
+                    },
+                    onClose = { page = MonoLabsPage.REGIONAL_LATENCY_DASHBOARD },
                 )
             }
             MonoLabsPage.LOGS -> item {

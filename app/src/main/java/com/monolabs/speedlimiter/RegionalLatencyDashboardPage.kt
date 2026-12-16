@@ -150,7 +150,7 @@ internal fun RegionalLatencyDashboardPage(
                     ) {
                         Text(
                             when {
-                                noResponse -> "DEAD"
+                                noResponse -> "— ms"
                                 latency != null -> "$latency ms"
                                 else -> "— ms"
                             },

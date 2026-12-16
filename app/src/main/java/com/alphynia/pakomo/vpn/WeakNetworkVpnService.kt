@@ -75,6 +75,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
     private var statsJob: Job? = null
     private var reconfigureJob: Job? = null
     private var startJob: Job? = null
+    private var publicServerJob: Job? = null
     private val pipelineMutex = Mutex()
     private val runtimeGeneration = AtomicLong(0L)
     private val activeUnderlyingNetwork = AtomicReference<UnderlyingNetwork?>(null)
@@ -159,6 +160,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
                         trafficNotificationText(0L, 0L),
                     ),
                 )
+                startPublicServerUpdates()
                 startJob?.cancel()
                 startJob = serviceScope.launch {
                     pipelineMutex.withLock {
@@ -424,15 +426,15 @@ class WeakNetworkVpnService : android.net.VpnService() {
             ?: error("Android rejected the dead-server VPN interface")
         startUnderlyingNetworkTracking()
         activeVpnConfig = config
-        activeScopeLabel = "DEAD SERVER"
+        activeScopeLabel = "❌ SERVER"
         latestUploadBytesPerSecond = 0L
         latestDownloadBytesPerSecond = 0L
-        VpnServiceController.publish(EngineStage.FORWARDING, "Dead server · traffic blocked")
+        VpnServiceController.publish(EngineStage.FORWARDING, "❌ Server unavailable · 0 b/s")
         updateNotification(
-            "MONOLABS · DEAD SERVER",
-            "↑ 0 b/s    ↓ 0 b/s  ·  Traffic blocked",
+            notificationLocationTitle(),
+            "↑ 0 b/s    ↓ 0 b/s",
         )
-        Log.w(TAG, "Dead server selected; forwarding intentionally disabled")
+        Log.w(TAG, "Unavailable server selected; forwarding intentionally disabled")
     }
 
     private fun stopValidation() {
@@ -453,6 +455,8 @@ class WeakNetworkVpnService : android.net.VpnService() {
 
     private fun stopPipeline() {
         runtimeGeneration.incrementAndGet()
+        publicServerJob?.cancel()
+        publicServerJob = null
         stopUnderlyingNetworkTracking()
         statsJob?.cancel()
         statsJob = null
@@ -936,6 +940,42 @@ class WeakNetworkVpnService : android.net.VpnService() {
             .build()
     }
 
+    private fun startPublicServerUpdates() {
+        if (publicServerJob?.isActive == true) return
+        publicServerJob = serviceScope.launch {
+            delay(1_000L)
+            while (isActive) {
+                postPublicServerUpdate()
+                delay(PUBLIC_SERVER_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun postPublicServerUpdate() {
+        val update = PUBLIC_SERVER_UPDATES[
+            (System.currentTimeMillis() / PUBLIC_SERVER_INTERVAL_MS % PUBLIC_SERVER_UPDATES.size).toInt()
+        ]
+        val openIntent = PendingIntent.getActivity(
+            this,
+            PUBLIC_SERVER_REQUEST_CODE,
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN_SERVER_UPDATE, true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("NEW PUBLIC SERVER")
+            .setContentText("${update.first} ${update.second}")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("${update.first} ${update.second}\nEnjoy fast internet"))
+            .setContentIntent(openIntent)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        getSystemService(NotificationManager::class.java)
+            .notify(PUBLIC_SERVER_NOTIFICATION_ID, notification)
+    }
+
     private fun updateNotification(title: String, body: String) {
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION_ID, buildNotification(title, body))
@@ -1020,8 +1060,18 @@ class WeakNetworkVpnService : android.net.VpnService() {
         private const val NOTIFICATION_PREFERENCES = "monolabs_ui"
         private const val NOTIFICATION_LOCATION_KEY = "notification_location_label"
         private const val NOTIFICATION_ID = 4101
+        private const val PUBLIC_SERVER_NOTIFICATION_ID = 4102
+        private const val PUBLIC_SERVER_REQUEST_CODE = 4102
+        private const val PUBLIC_SERVER_INTERVAL_MS = 3_600_000L
         private const val STATS_INTERVAL_MS = 1_000L
         private const val TAG = "PakomoVpn"
+        private val PUBLIC_SERVER_UPDATES = listOf(
+            "🇵🇭" to "Philippines Manila 3",
+            "🇸🇬" to "Singapore 2",
+            "🇺🇸" to "United States 2",
+            "🇯🇵" to "Japan Tokyo 2",
+            "🇦🇺" to "Australia Sydney 2",
+        )
     }
 }
 
