@@ -1,8 +1,10 @@
 # MONOLABS
 
-MONOLABS is an Android per-app network speed limiter. It routes selected apps through an
-on-device `VpnService` forwarding engine, applies independent download/upload bandwidth buckets
-per selected app, and reports live traffic rates in the ongoing VPN notification. The current
+MONOLABS is an Android per-app network speed limiter. It routes all other installed apps
+(automatically included by default; Android excludes the VPN app itself) through an on-device
+`VpnService` forwarding engine, applies independent
+download/upload bandwidth buckets per app, and reports smoothed live traffic rates in the ongoing
+VPN notification. The current
 forwarding kernel supports IPv4 only; IPv6 traffic is routed into the VPN and blocked to prevent it
 from bypassing the configured limits.
 
@@ -22,24 +24,26 @@ does not expose a reliable cell-tower distance to this app, and Android controls
 indicator and required foreground notification.
 
 The `Global Locations` page makes lightweight TCP latency checks to 38 public AWS regional S3
-endpoints and 24 public Ookla/Leaseweb test servers: Makati, Philippines, plus locations across
+endpoints and 42 public Ookla/Leaseweb test servers: Makati, Philippines, plus locations across
 the Americas, Europe, Asia, Africa, and Oceania. It resolves and displays each
 tested IP at runtime and shows measured latency with blue (strongest), green, and red tiers. A new
 scan starts two seconds after the previous scan completes while the page is open; scans do not
 overlap. Choosing a row highlights a test target and labels
 the active VPN notification with that location; it does not route traffic through the test endpoint
 or boost cellular signal. These are public test endpoints, not MONOLABS VPN servers. The probes bind
-to a non-VPN underlying network.
+to a non-VPN underlying network. The dashboard also includes every ISO country/territory flag, plus
+the EU and UN flags. A directory-only row without a verified test endpoint is explicitly marked
+`NO VERIFIED PING SERVER`, is not selectable, and does not show a fabricated latency.
 See
 [AWS's regional S3 endpoint list](https://docs.aws.amazon.com/general/latest/gr/s3.html) and
 [Ookla's server directory](https://bench.laset.com/servers.html).
 
-All 77 listed latency-test locations are available without ads or locks. The dashboard shows one flat
-location list and a Waiting-for-test state when no measurement is available. Every location row shows
-its measured latency in milliseconds and signal bars derived from that latency. These are TCP latency
-indicators, not download-throughput readings or a faster VPN route. Location rows stay in stable
-catalog order when measurements refresh, and a small drawn failure mark appears for a probe with no
-response; the two-second scan can clear it if the next probe succeeds. Selecting a location highlights
+All verified latency-test locations are available without ads or locks. The dashboard shows one flat
+location list and a Waiting-for-test state when no measurement is available. Verified endpoint rows
+show their measured latency in milliseconds and signal bars derived from that latency. These are TCP
+latency indicators, not download-throughput readings or a faster VPN route. Location rows stay in
+stable catalog order when measurements refresh; a failed refresh keeps the last successful latency
+and marks it as `LAST SUCCESSFUL PING`. Selecting a verified location highlights
 the test target and labels the active VPN notification; selection does not automatically advance to
 another location or route traffic through the endpoint. These are latency-test targets, not VPN exit
 servers.

@@ -62,3 +62,26 @@ class TunnelStatsSampler {
         const val NANOS_PER_SECOND = 1_000_000_000L
     }
 }
+
+/** Short moving average used only for notification readouts to suppress one-second burst spikes. */
+internal class RateWindowAverage(private val windowSize: Int) {
+    private val samples = ArrayDeque<Long>()
+    private var sum = 0L
+
+    init {
+        require(windowSize > 0)
+    }
+
+    fun add(bytesPerSecond: Long): Long {
+        val value = bytesPerSecond.coerceAtLeast(0L)
+        samples.addLast(value)
+        sum += value
+        if (samples.size > windowSize) sum -= samples.removeFirst()
+        return sum / samples.size
+    }
+
+    fun reset() {
+        samples.clear()
+        sum = 0L
+    }
+}

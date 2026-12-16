@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetSocketAddress
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,13 +19,14 @@ internal data class RegionalLatencyTarget(
     val city: String,
     val flag: String,
     val regionCode: String,
-    val hostname: String,
+    val hostname: String?,
     val port: Int = HTTPS_PORT,
 )
 
 internal data class RegionalLatencyResult(
     val ipAddress: String?,
     val latencyMs: Long?,
+    val isStale: Boolean = false,
 )
 
 /**
@@ -32,7 +34,7 @@ internal data class RegionalLatencyResult(
  * not VPN nodes, and selecting one never changes where app traffic is routed.
  * Endpoint IPs are resolved at runtime because addresses can change and vary by network.
  */
-internal val REGIONAL_LATENCY_TARGETS = listOf(
+private val VERIFIED_LATENCY_TARGETS = listOf(
     RegionalLatencyTarget("us", "United States", "N. Virginia", "🇺🇸", "us-east-1", "s3.us-east-1.amazonaws.com"),
     RegionalLatencyTarget("ph", "Philippines", "Makati", "🇵🇭", "PH-Makati", "speedtest.globe.com.ph.prod.hosts.ooklaserver.net", port = 8080),
     RegionalLatencyTarget("ph-manila", "Philippines", "Manila 1", "🇵🇭", "PH-Manila-1", "speedtest1.smart.com.ph", port = 8080),
@@ -115,6 +117,41 @@ internal val REGIONAL_LATENCY_TARGETS = listOf(
     RegionalLatencyTarget("za-leaseweb", "South Africa", "Johannesburg", "🇿🇦", "LEASEWEB-JNB", "speedtest.jnb1.za.leaseweb.net", port = 8080),
 )
 
+/**
+ * Add every ISO country/territory flag (plus EU and UN) to the dashboard. Rows without a verified
+ * public test host are directory entries only and are never presented as measured ping servers.
+ */
+private val COUNTRY_DIRECTORY_TARGETS: List<RegionalLatencyTarget> = run {
+    val codes = Locale.getISOCountries().toSet() + setOf("EU", "UN")
+    val verifiedFlags = VERIFIED_LATENCY_TARGETS.mapTo(mutableSetOf()) { it.flag }
+    codes.asSequence()
+        .filterNot { countryFlag(it) in verifiedFlags }
+        .sorted()
+        .map { code ->
+            val name = when (code) {
+                "EU" -> "European Union"
+                "UN" -> "United Nations"
+                else -> Locale("", code).getDisplayCountry(Locale.ENGLISH).ifBlank { code }
+            }
+            RegionalLatencyTarget(
+                id = "country-$code",
+                country = name,
+                city = name,
+                flag = countryFlag(code),
+                regionCode = code,
+                hostname = null,
+            )
+        }
+        .toList()
+}
+
+internal val REGIONAL_LATENCY_TARGETS: List<RegionalLatencyTarget> =
+    VERIFIED_LATENCY_TARGETS + COUNTRY_DIRECTORY_TARGETS
+
+private fun countryFlag(code: String): String = code.uppercase(Locale.ROOT)
+    .map { char -> String(Character.toChars(0x1F1E6 + char.code - 'A'.code)) }
+    .joinToString("")
+
 /** Verified test endpoints; tiers unlock dashboard probes only and do not route VPN traffic. */
 internal val BONUS_LATENCY_TARGET_IDS = setOf("au", "jp", "uk", "us")
 internal val VIP_LATENCY_TARGET_IDS = setOf("hk", "my", "id", "kr", "gt-ookla", "ar-ookla", "bw-ookla", "gh-ookla")
@@ -186,17 +223,38 @@ internal suspend fun measureRegionalLatencies(
 
         targets.map { target ->
             async(Dispatchers.IO) {
-                target.id to probeTarget(underlyingNetwork, target)
+                target.id to if (target.hostname == null) {
+                    RegionalLatencyResult(ipAddress = null, latencyMs = null)
+                } else {
+                    probeTarget(underlyingNetwork, target)
+                }
             }
         }.awaitAll().toMap()
     }
+
+/** Keep the most recent successful reading when a later refresh cannot reach that endpoint. */
+internal fun retainSuccessfulLatencyResults(
+    targets: List<RegionalLatencyTarget>,
+    previous: Map<String, RegionalLatencyResult>,
+    refreshed: Map<String, RegionalLatencyResult>,
+): Map<String, RegionalLatencyResult> = targets.associate { target ->
+    val latest = refreshed[target.id]
+    val retained = if (latest?.latencyMs != null) {
+        latest.copy(isStale = false)
+    } else {
+        previous[target.id]?.copy(isStale = true) ?: latest
+    }
+    target.id to (retained ?: RegionalLatencyResult(ipAddress = null, latencyMs = null))
+}
 
 private fun probeTarget(
     network: Network,
     target: RegionalLatencyTarget,
 ): RegionalLatencyResult {
+    val hostname = target.hostname
+        ?: return RegionalLatencyResult(ipAddress = null, latencyMs = null)
     val address = runCatching {
-        network.getAllByName(target.hostname).firstOrNull { it is Inet4Address } as? Inet4Address
+        network.getAllByName(hostname).firstOrNull { it is Inet4Address } as? Inet4Address
     }.getOrNull() ?: return RegionalLatencyResult(ipAddress = null, latencyMs = null)
 
     val samples = ArrayList<Long>(PROBE_ATTEMPTS)

@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -113,13 +112,26 @@ private object MonoLabsUi {
 }
 
 private const val LATEST_APK_URL =
-    "https://github.com/philippineshome23-collab/SPEED-LIMITER-PRO/raw/main/downloads/monolabs-debug.apk"
+    "https://raw.githubusercontent.com/philippineshome23-collab/SPEED-LIMITER-PRO/main/downloads/monolabs-debug.apk"
 
 private suspend fun downloadAndInstallLatestApk(
     context: Context,
     onProgress: suspend (Int) -> Unit,
 ): Result<Unit> = withContext(Dispatchers.IO) {
     runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+        ) {
+            withContext(Dispatchers.Main) {
+                context.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+            error("Allow MONOLABS to install unknown apps in Settings, then tap UPDATE APP again.")
+        }
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val apkFile = File(updatesDir, "monolabs-latest.apk")
         val connection = (URL(LATEST_APK_URL).openConnection() as HttpURLConnection).apply {
@@ -152,10 +164,39 @@ private suspend fun downloadAndInstallLatestApk(
                     }
                 }
             }
-            onProgress(100)
+            check(downloadedBytes > 0L && (totalBytes <= 0L || downloadedBytes == totalBytes)) {
+                "APK download was incomplete. Check your connection and try again."
+            }
         } finally {
             connection.disconnect()
         }
+        val packageManager = context.packageManager
+        val archivedPackage = packageManager.getPackageArchiveInfo(
+            apkFile.absolutePath,
+            PackageManager.GET_SIGNING_CERTIFICATES,
+        ) ?: error("Downloaded update is not a valid APK package. Please try again later.")
+        check(archivedPackage.packageName == context.packageName) {
+            "Downloaded APK is for a different app package. Please try again later."
+        }
+        val installedPackage = packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_SIGNING_CERTIFICATES,
+        )
+        check(archivedPackage.longVersionCode > installedPackage.longVersionCode) {
+            "No newer app build is available yet. Try updating again later."
+        }
+        val installedSigners = installedPackage.signingInfo?.apkContentsSigners
+            ?.map { it.toCharsString() }
+            ?.toSet()
+            .orEmpty()
+        val archivedSigners = archivedPackage.signingInfo?.apkContentsSigners
+            ?.map { it.toCharsString() }
+            ?.toSet()
+            .orEmpty()
+        check(installedSigners.isNotEmpty() && installedSigners == archivedSigners) {
+            "Update signing key does not match this installation. Install the update from the same source as your current app."
+        }
+        onProgress(100)
         val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
         context.startActivity(
             Intent(Intent.ACTION_VIEW).apply {
@@ -324,11 +365,10 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     val scope = rememberCoroutineScope()
 
     var apps by remember { mutableStateOf(emptyList<InstalledApp>()) }
+    var appCatalogLoaded by remember { mutableStateOf(false) }
     var selectedPackages by remember {
         mutableStateOf(preferences.readSelectedPackages().toSet())
     }
-    var query by remember { mutableStateOf("") }
-    var showAllApps by remember { mutableStateOf(false) }
     val limitPreferences = remember {
         context.getSharedPreferences("monolabs_limits", android.content.Context.MODE_PRIVATE)
     }
@@ -438,13 +478,12 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) {
-            catalog.load(selectedPackages, emptyMap())
+            catalog.load(emptySet(), emptyMap())
         }
-        apps = result.apps
-        selectedPackages = result.apps
-            .filter(InstalledApp::isSelected)
-            .mapTo(linkedSetOf(), InstalledApp::packageName)
+        apps = result.apps.map { it.copy(isSelected = true) }
+        selectedPackages = result.apps.mapTo(linkedSetOf(), InstalledApp::packageName)
         preferences.writeSelectedPackages(selectedPackages)
+        appCatalogLoaded = true
     }
 
     LaunchedEffect(page, networkStatus) {
@@ -649,7 +688,12 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         while (true) {
             regionalLatencyRefreshing = true
             try {
-                regionalLatencyResults = measureRegionalLatencies(context, availableRegionalTargets)
+                val refreshed = measureRegionalLatencies(context, availableRegionalTargets)
+                regionalLatencyResults = retainSuccessfulLatencyResults(
+                    targets = availableRegionalTargets,
+                    previous = regionalLatencyResults,
+                    refreshed = refreshed,
+                )
                 regionalLatencyLastUpdatedMs = System.currentTimeMillis()
             } finally {
                 regionalLatencyRefreshing = false
@@ -658,12 +702,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         }
     }
 
-    val filteredApps = remember(apps, query) {
-        if (query.isBlank()) apps else apps.filter {
-            it.label.contains(query.trim(), ignoreCase = true)
-        }
-    }
-    val visibleApps = if (query.isBlank() && !showAllApps) filteredApps.take(5) else filteredApps
     val speedEditingEnabled = runtime.stage != EngineStage.STARTING
 
     Column(
@@ -759,72 +797,13 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 )
             }
             item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = {
-                        query = it
-                        showAllApps = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = !running,
-                    placeholder = { Text("Search installed apps", color = SecondaryText) },
-                    shape = RoundedCornerShape(28.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                Text(
+                    "ALL OTHER INSTALLED APPS AUTO-INCLUDED · ${selectedPackages.size}",
+                    color = SecondaryText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 )
-            }
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Selected Apps", color = PrimaryText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("${selectedPackages.size} selected", color = SecondaryText, fontSize = 12.sp)
-                }
-            }
-            if (visibleApps.isNotEmpty()) {
-                items(visibleApps, key = InstalledApp::packageName) { app ->
-                    AppRow(
-                        app = app,
-                        selected = app.packageName in selectedPackages,
-                        enabled = !running,
-                        download = download,
-                        downloadUnit = downloadUnit,
-                        upload = upload,
-                        uploadUnit = uploadUnit,
-                        onSelectedChange = { selected ->
-                            val updated = selectedPackages.toMutableSet().apply {
-                                if (selected) add(app.packageName) else remove(app.packageName)
-                            }
-                            selectedPackages = updated
-                            preferences.writeSelectedPackages(updated)
-                            apps = apps.map {
-                                if (it.packageName == app.packageName) it.copy(isSelected = selected) else it
-                            }
-                        },
-                    )
-                }
-            }
-            if (query.isBlank() && filteredApps.size > 5) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .border(1.dp, Cyan, RoundedCornerShape(24.dp))
-                            .clickable { showAllApps = !showAllApps }
-                            .padding(vertical = 13.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            if (showAllApps) "Show fewer apps" else "Show all apps",
-                            color = Cyan,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -867,7 +846,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                                     .clip(CircleShape)
                                     .background(Brush.verticalGradient(centerColors))
                                     .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape)
-                                    .clickable(enabled = !connecting) {
+                                    .clickable(enabled = !connecting && (connected || appCatalogLoaded)) {
                                         if (connected) {
                                             VpnServiceController.stop(context)
                                         } else if (
@@ -889,6 +868,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                                     when {
                                         connected -> "CONNECTED"
                                         connecting -> "CONNECTING"
+                                        !appCatalogLoaded -> "LOADING APPS"
                                         else -> "START"
                                     },
                                     color = if (connecting) Color(0xFFFFE082) else Color.White,

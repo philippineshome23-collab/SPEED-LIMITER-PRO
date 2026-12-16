@@ -103,7 +103,9 @@ internal fun RegionalLatencyDashboardPage(
                         color = if (target.id == selectedTargetId) accent else Color(0xFF39464B),
                         shape = RoundedCornerShape(19.dp),
                     )
-                    .clickable { onSelectTarget(target.id) }
+                    .clickable(enabled = target.hostname != null) {
+                        onSelectTarget(target.id)
+                    }
                     .padding(horizontal = 13.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -134,14 +136,27 @@ internal fun RegionalLatencyDashboardPage(
                     if (target.id in newTargetIds) {
                         Text("NEW SERVER", color = Color(0xFF59D6AA), fontSize = 9.sp, fontWeight = FontWeight.Black)
                     }
-                    Text(
-                        "IP · ${result?.ipAddress ?: "—"}",
-                        color = accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (target.hostname == null) {
+                        Text(
+                            "NO VERIFIED PING SERVER",
+                            color = secondaryText,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    } else {
+                        Text(
+                            "IP · ${result?.ipAddress ?: "—"}",
+                            color = accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (result?.isStale == true) {
+                        Text("LAST SUCCESSFUL PING", color = secondaryText, fontSize = 8.sp)
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
@@ -150,7 +165,11 @@ internal fun RegionalLatencyDashboardPage(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            latency?.let { "$it ms" } ?: "— ms",
+                            when {
+                                target.hostname == null -> "—"
+                                latency != null -> "$latency ms"
+                                else -> "— ms"
+                            },
                             color = signalColor,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,

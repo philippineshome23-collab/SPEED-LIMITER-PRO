@@ -93,6 +93,8 @@ class WeakNetworkVpnService : android.net.VpnService() {
     private var activeRuleName: String = "MONOLABS"
     private var latestUploadBytesPerSecond: Long = 0L
     private var latestDownloadBytesPerSecond: Long = 0L
+    private val notificationUploadRateAverage = RateWindowAverage(windowSize = 5)
+    private val notificationDownloadRateAverage = RateWindowAverage(windowSize = 5)
     private var startedAtElapsedMs: Long = 0L
     private val faultHitLogger = FaultHitLogger(TAG)
 
@@ -479,6 +481,8 @@ class WeakNetworkVpnService : android.net.VpnService() {
         activeRuleName = "MONOLABS"
         latestUploadBytesPerSecond = 0L
         latestDownloadBytesPerSecond = 0L
+        notificationUploadRateAverage.reset()
+        notificationDownloadRateAverage.reset()
         VpnServiceController.activeProxy = null
     }
 
@@ -534,8 +538,8 @@ class WeakNetworkVpnService : android.net.VpnService() {
                     }
                 }
                 FlowLog.pulse()
-                latestUploadBytesPerSecond = stats.uploadBytesPerSecond
-                latestDownloadBytesPerSecond = stats.downloadBytesPerSecond
+                latestUploadBytesPerSecond = notificationUploadRateAverage.add(stats.uploadBytesPerSecond)
+                latestDownloadBytesPerSecond = notificationDownloadRateAverage.add(stats.downloadBytesPerSecond)
                 updateRuntimeNotification()
             }
         }
