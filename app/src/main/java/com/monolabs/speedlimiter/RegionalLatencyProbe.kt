@@ -7,6 +7,9 @@ import android.net.NetworkCapabilities
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetSocketAddress
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -27,6 +30,9 @@ internal data class RegionalLatencyResult(
     val ipAddress: String?,
     val latencyMs: Long?,
     val isStale: Boolean = false,
+    val city: String? = null,
+    val region: String? = null,
+    val country: String? = null,
 )
 
 /**
@@ -34,12 +40,8 @@ internal data class RegionalLatencyResult(
  * not VPN nodes, and selecting one never changes where app traffic is routed.
  * Endpoint IPs are resolved at runtime because addresses can change and vary by network.
  */
-internal val CLOUDFLARE_EDGE_TARGET =
-    RegionalLatencyTarget("cloudflare-edge", "Global", "Cloudflare Edge", "M", "CLOUDFLARE-EDGE", "www.cloudflare.com")
-internal val CLOUDFLARE_LOS_ANGELES_TARGET =
-    RegionalLatencyTarget("cloudflare-los-angeles", "Cloudflare", "America/Los_Angeles (PST)", "☁️", "CLOUDFLARE-LAX-PST", "103.21.244.0")
 internal val CLOUDFLARE_ULTRA_TARGET =
-    RegionalLatencyTarget("cloudflare-ultra", "Cloudflare", "Ultra Speed Latency", "⚡", "CLOUDFLARE-1.1.1.1", "one.one.one.one")
+    RegionalLatencyTarget("cloudflare-ultra", "Cloudflare", "Cloudflare Server", "☁️", "CLOUDFLARE-1.1.1.1", "1.1.1.1")
 
 private val VERIFIED_LATENCY_TARGETS = listOf(
     RegionalLatencyTarget("us", "United States", "N. Virginia", "🇺🇸", "us-east-1", "s3.us-east-1.amazonaws.com"),
@@ -298,10 +300,52 @@ private fun probeTarget(
         }
     }
 
+    val latency = samples.sorted().getOrNull(samples.size / 2)
+    val location = if (target.id == "cloudflare-ultra") fetchCloudflareIpLocation(address.hostAddress) else null
     return RegionalLatencyResult(
         ipAddress = address.hostAddress,
-        latencyMs = samples.sorted().getOrNull(samples.size / 2),
+        latencyMs = latency,
+        city = location?.optString("city")?.takeIf { it.isNotBlank() },
+        region = location?.optString("region")?.takeIf { it.isNotBlank() },
+        country = location?.optString("country")?.takeIf { it.isNotBlank() },
     )
+}
+
+private fun fetchCloudflareIpLocation(ip: String): JSONObject? {
+    fun fetchJson(url: String): JSONObject? = runCatching {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 3_500
+            readTimeout = 3_500
+            requestMethod = "GET"
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "MONOLABS-SpeedLimiter/1.0")
+        }
+        try {
+            if (connection.responseCode !in 200..299) return@runCatching null
+            connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrNull()
+
+    val ipInfo = fetchJson("https://ipinfo.io/$ip/json")
+    if (ipInfo != null && ipInfo.optString("ip").isNotBlank()) return ipInfo
+
+    val countryName = runCatching {
+        val connection = (URL("https://ipapi.co/$ip/country_name/").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 3_500
+            readTimeout = 3_500
+            requestMethod = "GET"
+        }
+        try {
+            if (connection.responseCode !in 200..299) null
+            else connection.inputStream.bufferedReader().use { it.readText().trim() }
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    return countryName?.let { JSONObject().put("ip", ip).put("country", it) }
 }
 
 private fun isInCloudflareIpv4Range(address: Inet4Address): Boolean {
