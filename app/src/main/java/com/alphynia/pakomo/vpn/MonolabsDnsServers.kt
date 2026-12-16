@@ -43,7 +43,7 @@ internal object MonolabsDnsServers {
             id = "mullvad",
             label = "Mullvad DNS · Privacy",
             servers = listOf("194.242.2.2"),
-            description = "Privacy-focused public resolver; no general ad blocking.",
+            description = "Privacy-focused public resolver; does not provide general ad blocking.",
         ),
     )
 
