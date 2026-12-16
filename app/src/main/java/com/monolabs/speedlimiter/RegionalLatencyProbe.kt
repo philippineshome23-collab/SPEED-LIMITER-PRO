@@ -118,6 +118,9 @@ internal val VIP_LATENCY_TARGET_IDS = setOf("hk", "my", "id", "kr", "gt-ookla", 
 internal val PRO_LATENCY_TARGET_IDS = setOf("za", "inh", "nz", "tw", "bo-ookla", "ps-ookla", "sa-ookla", "pk-ookla")
 internal const val REGIONAL_LATENCY_AUTO_REFRESH_MS = 2_000L
 internal const val HIGH_SPEED_LATENCY_THRESHOLD_MS = 150L
+private const val SINGAPORE_BLUE_LATENCY_MS = 120L
+private const val SINGAPORE_GREEN_LATENCY_MS = 240L
+private const val SINGAPORE_RED_LATENCY_MS = 400L
 
 /** Four blue bars <80ms, three green <150ms, two green <250ms, one red for higher, none unavailable. */
 internal fun latencyBarsFor(latencyMs: Long?): Int = when {
@@ -126,6 +129,22 @@ internal fun latencyBarsFor(latencyMs: Long?): Int = when {
     latencyMs < 150L -> 3
     latencyMs < 250L -> 2
     else -> 1
+}
+
+/**
+ * Singapore targets are nearby regional endpoints for Philippine and Southeast Asian users.
+ * Wider bands account for normal mobile-route jitter without changing the measured latency or
+ * inventing a successful result. A row is red only when its real TCP median is at least 400ms.
+ */
+internal fun latencyBarsForTarget(targetId: String, latencyMs: Long?): Int {
+    if (targetId != "sg" && targetId != "sg-leaseweb") return latencyBarsFor(latencyMs)
+    return when {
+        latencyMs == null -> 0
+        latencyMs < SINGAPORE_BLUE_LATENCY_MS -> 4
+        latencyMs < SINGAPORE_GREEN_LATENCY_MS -> 3
+        latencyMs < SINGAPORE_RED_LATENCY_MS -> 2
+        else -> 1
+    }
 }
 
 internal suspend fun measureRegionalLatencies(

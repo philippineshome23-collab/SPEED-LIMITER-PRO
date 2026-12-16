@@ -33,6 +33,16 @@ class RegionalLatencyProbeTest {
     }
 
     @Test
+    fun singaporeUsesNearbyRegionalStrengthBandsWithoutFabricatingLatency() {
+        assertEquals(4, latencyBarsForTarget("sg", 119L))
+        assertEquals(3, latencyBarsForTarget("sg", 120L))
+        assertEquals(2, latencyBarsForTarget("sg-leaseweb", 240L))
+        assertEquals(2, latencyBarsForTarget("sg", 399L))
+        assertEquals(1, latencyBarsForTarget("sg", 400L))
+        assertEquals(0, latencyBarsForTarget("sg", null))
+    }
+
+    @Test
     fun dashboardWaitsTwoSecondsBetweenCompletedRefreshes() {
         assertEquals(2_000L, REGIONAL_LATENCY_AUTO_REFRESH_MS)
     }

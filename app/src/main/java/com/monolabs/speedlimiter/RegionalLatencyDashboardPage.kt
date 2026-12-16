@@ -80,6 +80,11 @@ internal fun RegionalLatencyDashboardPage(
             val noResponse = lastUpdatedAtMs != null && result != null && latency == null
             val signalColor = when {
                 latency == null -> secondaryText
+                target.id == "sg" || target.id == "sg-leaseweb" -> when {
+                    latency < 120L -> Color(0xFF4285FF)
+                    latency < 400L -> Color(0xFF4BE0A0)
+                    else -> Color(0xFFFF5D5D)
+                }
                 latency < 80L -> Color(0xFF4285FF)
                 latency < 250L -> Color(0xFF4BE0A0)
                 else -> Color(0xFFFF5D5D)
@@ -151,7 +156,7 @@ internal fun RegionalLatencyDashboardPage(
                         if (noResponse) SmallFailureMark()
                     }
                     Spacer(Modifier.height(4.dp))
-                    LatencySignalBars(latencyMs = latency)
+                        LatencySignalBars(targetId = target.id, latencyMs = latency)
                 }
             }
         }
@@ -193,10 +198,15 @@ private fun SmallFailureMark() {
 }
 
 @Composable
-private fun LatencySignalBars(latencyMs: Long?) {
-    val bars = latencyBarsFor(latencyMs)
+private fun LatencySignalBars(targetId: String, latencyMs: Long?) {
+    val bars = latencyBarsForTarget(targetId, latencyMs)
     val activeColor = when {
         latencyMs == null -> Color(0xFF566166)
+        targetId == "sg" || targetId == "sg-leaseweb" -> when {
+            latencyMs < 120L -> Color(0xFF4285FF)
+            latencyMs < 400L -> Color(0xFF4BE0A0)
+            else -> Color(0xFFFF5D5D)
+        }
         latencyMs < 80L -> Color(0xFF4285FF)
         latencyMs < 250L -> Color(0xFF4BE0A0)
         else -> Color(0xFFFF5D5D)
