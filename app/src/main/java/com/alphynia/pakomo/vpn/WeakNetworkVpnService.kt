@@ -325,6 +325,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
                 allowedPackages = allowedPackages,
                 applyAllowedApps = scope == TargetScope.APPLICATIONS,
                 underlyingNetwork = underlyingNetwork,
+                dnsProfile = config.dnsProfile,
             )
             // Address scope whose targets are all literal IPv4s: capture only those destinations
             // (/32 routes) so every other connection stays on the direct path and is not torn down
@@ -414,6 +415,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
             allowedPackages = config.selectedPackages,
             applyAllowedApps = config.scope == TargetScope.APPLICATIONS,
             underlyingNetwork = underlyingNetwork,
+            dnsProfile = config.dnsProfile,
         )
             .addRoute("0.0.0.0", 0)
             .addAddress("fd77:77:77::1", 128)
@@ -557,6 +559,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
         allowedPackages: List<String>,
         applyAllowedApps: Boolean,
         underlyingNetwork: UnderlyingNetwork,
+        dnsProfile: String,
     ): Builder {
         val builder = Builder()
             .setSession("MONOLABS Speed Control")
@@ -564,8 +567,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
             .addAddress(SecurityPolicy.VALIDATION_TUN_ADDRESS, 32)
             .setMetered(false)
             .setUnderlyingNetworks(arrayOf(underlyingNetwork.network))
-        // Configure the shared AdGuard and Control D filtering resolvers shown in the dashboard.
-        MonolabsDnsServers.VPN_DNS_SERVERS.forEach(builder::addDnsServer)
+        MonolabsDnsServers.forProfile(dnsProfile).forEach(builder::addDnsServer)
         if (applyAllowedApps) {
             val packages = allowedPackages
                 .distinct()

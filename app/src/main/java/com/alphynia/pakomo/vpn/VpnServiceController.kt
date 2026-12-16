@@ -62,13 +62,14 @@ object VpnServiceController {
         domainsByPackage: Map<String, List<String>>,
         rule: NetworkRule,
         deadServer: Boolean = false,
+        dnsProfile: String = "other",
     ): Long {
         if (_runtime.value.stage != EngineStage.FORWARDING) {
             publish(EngineStage.STARTING, "正在建立本地转发链路")
         }
         val (intent, configId) = buildIntent(
             context, WeakNetworkVpnService.ACTION_START, scope,
-            selectedPackages, targetDomains, domainsByPackage, rule, deadServer,
+            selectedPackages, targetDomains, domainsByPackage, rule, deadServer, dnsProfile,
         )
         runCatching { ContextCompat.startForegroundService(context, intent) }
             .onFailure { error ->
@@ -92,10 +93,11 @@ object VpnServiceController {
         domainsByPackage: Map<String, List<String>>,
         rule: NetworkRule,
         deadServer: Boolean = false,
+        dnsProfile: String = "other",
     ): Long {
         val (intent, configId) = buildIntent(
             context, WeakNetworkVpnService.ACTION_UPDATE, scope,
-            selectedPackages, targetDomains, domainsByPackage, rule, deadServer,
+            selectedPackages, targetDomains, domainsByPackage, rule, deadServer, dnsProfile,
         )
         runCatching { context.startService(intent) }
             .onFailure { error ->
@@ -115,11 +117,13 @@ object VpnServiceController {
         domainsByPackage: Map<String, List<String>>,
         rule: NetworkRule,
         deadServer: Boolean,
+        dnsProfile: String,
     ): Pair<Intent, Long> {
         val configId = VpnRuntimeConfigStore.publish(
             scope, selectedPackages, targetDomains, domainsByPackage, rule,
             useKotlinKernel = com.alphynia.pakomo.BuildConfig.USE_KOTLIN_KERNEL,
             deadServer = deadServer,
+            dnsProfile = dnsProfile,
         )
         val intent = Intent(context, WeakNetworkVpnService::class.java)
             .setAction(action)

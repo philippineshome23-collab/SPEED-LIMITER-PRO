@@ -129,6 +129,12 @@ private enum class MonoLabsPage {
     LOGS,
 }
 
+private fun dnsProfileForTarget(targetId: String): String = when {
+    targetId == "sg" || targetId == "sg-leaseweb" -> "singapore"
+    targetId.startsWith("us") -> "united_states"
+    else -> "other"
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -437,6 +443,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         val deadServer = regionalLatencyLastUpdatedMs != null &&
             selectedLatencyResult != null &&
             selectedLatencyResult.latencyMs == null
+        val dnsProfile = dnsProfileForTarget(selectedLatencyTargetId)
         addLog(if (deadServer) "Selected server is dead; traffic will remain at 0 kb/s." else "Connecting. $networkStatus")
         val rule = NetworkRule(
             id = "monolabs-user-limit",
@@ -471,6 +478,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             domainsByPackage = emptyMap(),
             rule = rule,
             deadServer = deadServer,
+            dnsProfile = dnsProfile,
         )
     }
 
@@ -498,6 +506,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         val deadServer = regionalLatencyLastUpdatedMs != null &&
             selectedLatencyResult != null &&
             selectedLatencyResult.latencyMs == null
+        val dnsProfile = dnsProfileForTarget(selectedLatencyTargetId)
         pendingConfigId = VpnServiceController.update(
             context = context,
             scope = TargetScope.APPLICATIONS,
@@ -506,6 +515,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             domainsByPackage = emptyMap(),
             rule = rule,
             deadServer = deadServer,
+            dnsProfile = dnsProfile,
         )
         limitsDirty = false
     }
