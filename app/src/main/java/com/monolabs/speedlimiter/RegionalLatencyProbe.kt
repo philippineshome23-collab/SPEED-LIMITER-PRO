@@ -37,7 +37,7 @@ internal val REGIONAL_LATENCY_TARGETS = listOf(
     RegionalLatencyTarget("ph", "Philippines", "Makati", "🇵🇭", "PH-Makati", "speedtest.globe.com.ph.prod.hosts.ooklaserver.net", port = 8080),
     RegionalLatencyTarget("ph-manila", "Philippines", "Manila 1", "🇵🇭", "PH-Manila-1", "speedtest1.smart.com.ph", port = 8080),
     RegionalLatencyTarget("ph-manila2", "Philippines", "Manila 2", "🇵🇭", "PH-Manila-2", "speedtest2.smart.com.ph", port = 8080),
-    RegionalLatencyTarget("ph-manila3", "Philippines", "Manila 3", "🇵🇭", "PH-Manila-3", "speedtest1.smart.com.ph", port = 8080),
+    RegionalLatencyTarget("ph-manila3", "Philippines", "Manila 3", "🇵🇭", "PH-Manila-3", "speedtest3.smart.com.ph", port = 8080),
     RegionalLatencyTarget("us2", "United States", "Ohio", "🇺🇸", "us-east-2", "s3.us-east-2.amazonaws.com"),
     RegionalLatencyTarget("usca", "United States", "N. California", "🇺🇸", "us-west-1", "s3.us-west-1.amazonaws.com"),
     RegionalLatencyTarget("usw", "United States", "Oregon", "🇺🇸", "us-west-2", "s3.us-west-2.amazonaws.com"),
