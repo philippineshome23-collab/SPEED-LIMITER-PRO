@@ -225,7 +225,6 @@ private val PrimaryText: Color
 private enum class MonoLabsPage {
     HOME,
     APP_USAGE,
-    USAGE_CHART,
     SPEED_TEST,
     CELLULAR_STATUS,
     REGIONAL_LATENCY_DASHBOARD,
@@ -422,6 +421,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var regionalLatencyRefreshing by remember { mutableStateOf(false) }
     var regionalLatencyLastUpdatedMs by remember { mutableStateOf<Long?>(null) }
     var regionalLatencyRefreshToken by remember { mutableStateOf(0) }
+    var googlePingMessage by remember { mutableStateOf<String?>(null) }
     var selectedLatencyTargetId by remember {
         mutableStateOf(uiPreferences.getString("selected_latency_target_id", "sg") ?: "sg")
     }
@@ -453,7 +453,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     val running = runtime.stage == EngineStage.FORWARDING ||
         runtime.stage == EngineStage.STARTING
-    val availableRegionalTargets = REGIONAL_LATENCY_TARGETS
+    val availableRegionalTargets = listOf(CLOUDFLARE_EDGE_TARGET) + REGIONAL_LATENCY_TARGETS
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val usageRows = remember(usageTotals, appLabels) { summarizeAppTraffic(usageTotals, appLabels) }
     val usageTotalBytes = usageRows.sumOf(AppTrafficUsage::totalBytes)
@@ -654,7 +654,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             uploadKbps = uploadKbps,
             isSystem = false,
         )
-        val selectedTarget = REGIONAL_LATENCY_TARGETS.firstOrNull { it.id == selectedLatencyTargetId }
+        val selectedTarget = availableRegionalTargets.firstOrNull { it.id == selectedLatencyTargetId }
         if (selectedTarget != null) {
             val city = if (selectedTarget.city.equals(selectedTarget.country, ignoreCase = true)) {
                 selectedTarget.country
@@ -771,21 +771,19 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     }
 
     LaunchedEffect(page, regionalLatencyRefreshToken, availableRegionalTargets) {
-        if (page != MonoLabsPage.REGIONAL_LATENCY_DASHBOARD) return@LaunchedEffect
-        while (true) {
-            regionalLatencyRefreshing = true
-            try {
-                val refreshed = measureRegionalLatencies(context, availableRegionalTargets)
-                regionalLatencyResults = retainSuccessfulLatencyResults(
-                    targets = availableRegionalTargets,
-                    previous = regionalLatencyResults,
-                    refreshed = refreshed,
-                )
-                regionalLatencyLastUpdatedMs = System.currentTimeMillis()
-            } finally {
-                regionalLatencyRefreshing = false
-            }
-            delay(REGIONAL_LATENCY_AUTO_REFRESH_MS)
+        if (page != MonoLabsPage.REGIONAL_LATENCY_DASHBOARD || regionalLatencyRefreshToken == 0) return@LaunchedEffect
+        regionalLatencyRefreshing = true
+        try {
+            val refreshed = measureRegionalLatencies(context, availableRegionalTargets)
+            regionalLatencyResults = retainSuccessfulLatencyResults(
+                targets = availableRegionalTargets,
+                previous = regionalLatencyResults,
+                refreshed = refreshed,
+            )
+            regionalLatencyLastUpdatedMs = System.currentTimeMillis()
+            addLog("Manual server scan complete · ${availableRegionalTargets.count { refreshed[it.id]?.latencyMs != null }} reachable")
+        } finally {
+            regionalLatencyRefreshing = false
         }
     }
 
@@ -893,7 +891,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             }
             item {
                 Text(
-                    "ALL OTHER INSTALLED APPS AUTO-INCLUDED · ${selectedPackages.size}",
+                    "${selectedPackages.size} apps included",
                     color = SecondaryText,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -977,9 +975,8 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 }
             }
             }
-            MonoLabsPage.APP_USAGE, MonoLabsPage.USAGE_CHART -> item {
+            MonoLabsPage.APP_USAGE -> item {
                 UsagePage(
-                    page = page,
                     usageRows = usageRows,
                     totalBytes = usageTotalBytes,
                     maxAppBytes = maxAppUsage,
@@ -1035,18 +1032,25 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             MonoLabsPage.REGIONAL_LATENCY_DASHBOARD -> item {
                 RegionalLatencyDashboardPage(
                     results = regionalLatencyResults,
-                    targets = REGIONAL_LATENCY_TARGETS,
+                    targets = availableRegionalTargets,
                     newTargetIds = NEW_LATENCY_TARGET_IDS,
                     isRefreshing = regionalLatencyRefreshing,
                     lastUpdatedAtMs = regionalLatencyLastUpdatedMs,
+                    googlePingMessage = googlePingMessage,
                     selectedTargetId = selectedLatencyTargetId,
                     showAllTargets = showAllLatencyTargets,
                     darkMode = darkMode,
-                    onRefresh = { regionalLatencyRefreshToken += 1 },
+                    onRefresh = {
+                        addLog("Manual server scan started")
+                        regionalLatencyRefreshToken += 1
+                        scope.launch {
+                            googlePingMessage = withContext(Dispatchers.IO) { measureGooglePingBytes() }
+                        }
+                    },
                     onToggleShowAll = { showAllLatencyTargets = !showAllLatencyTargets },
                     onSelectTarget = {
                         selectedLatencyTargetId = it
-                        val target = REGIONAL_LATENCY_TARGETS.firstOrNull { item -> item.id == it }
+                        val target = availableRegionalTargets.firstOrNull { item -> item.id == it }
                         if (target != null) {
                             val city = if (target.city.equals(target.country, ignoreCase = true)) {
                                 target.country
@@ -1261,23 +1265,9 @@ private fun Header(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Locations") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.REGIONAL_LATENCY_DASHBOARD)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
                     text = { Text("App Data Usage") },
                     onClick = {
                         onPageChange(MonoLabsPage.APP_USAGE)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Usage Chart") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.USAGE_CHART)
                         menuExpanded = false
                     },
                 )
@@ -1296,30 +1286,9 @@ private fun Header(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Cellular Status") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.CELLULAR_STATUS)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
                     text = { Text("Connection Logs") },
                     onClick = {
                         onPageChange(MonoLabsPage.LOGS)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Export CSV") },
-                    onClick = {
-                        onExportCsv()
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(if (darkMode) "Light Mode" else "Dark Mode") },
-                    onClick = {
-                        onToggleDarkMode()
                         menuExpanded = false
                     },
                 )
@@ -1616,6 +1585,7 @@ private fun ConnectionLogsPage(
             ) {
             Column {
                 Text("CONNECTION LOGS", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("LIVE EVENT STREAM · ANTI-SPAM", color = SecondaryText, fontSize = 9.sp, letterSpacing = 0.8.sp)
             }
             Box(
                 modifier = Modifier
@@ -1750,7 +1720,6 @@ private fun StatusLine(label: String, value: String) {
 
 @Composable
 private fun UsagePage(
-        page: MonoLabsPage,
         usageRows: List<AppTrafficUsage>,
         totalBytes: Long,
         maxAppBytes: Long,
@@ -1763,7 +1732,7 @@ private fun UsagePage(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                if (page == MonoLabsPage.USAGE_CHART) "APP TRAFFIC · CHART" else "APP DATA USAGE",
+                "APP DATA USAGE",
                 color = Cyan,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
@@ -1809,7 +1778,7 @@ private fun UsagePage(
                         usage = usage,
                         app = appsByPackage[usage.packageName],
                         maxAppBytes = maxAppBytes,
-                        chartMode = page == MonoLabsPage.USAGE_CHART,
+                        chartMode = false,
                         color = usagePalette[index % usagePalette.size],
                     )
                 }
@@ -2070,7 +2039,6 @@ private fun SpeedLimits(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("PER-APP SPEED LIMIT", color = SecondaryText, fontSize = 10.sp, letterSpacing = 1.5.sp)
         SpeedInput(
             label = "Download",
             value = download,
@@ -2358,4 +2326,33 @@ private fun measurePingMs(): Long? {
         }
     }
     return samples.takeIf { it.isNotEmpty() }?.average()?.toLong()
+}
+
+private fun measureGooglePingBytes(): String = try {
+    val startedAt = System.nanoTime()
+    val connection = (URL("https://www.google.com/robots.txt?monolabs=${System.nanoTime()}").openConnection() as HttpURLConnection).apply {
+        connectTimeout = 4_000
+        readTimeout = 4_000
+        requestMethod = "GET"
+        useCaches = false
+    }
+    val bytes = try {
+        check(connection.responseCode in 200..299) { "HTTP ${connection.responseCode}" }
+        connection.inputStream.use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            var total = 0L
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+            }
+            total
+        }
+    } finally {
+        connection.disconnect()
+    }
+    val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+    "Google ping · ${elapsedMs} ms · $bytes bytes received"
+} catch (failure: Exception) {
+    "Google ping unavailable · ${failure.localizedMessage ?: "network error"}"
 }

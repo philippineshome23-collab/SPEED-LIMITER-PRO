@@ -34,6 +34,9 @@ internal data class RegionalLatencyResult(
  * not VPN nodes, and selecting one never changes where app traffic is routed.
  * Endpoint IPs are resolved at runtime because addresses can change and vary by network.
  */
+internal val CLOUDFLARE_EDGE_TARGET =
+    RegionalLatencyTarget("cloudflare-edge", "Global", "Cloudflare Edge", "☁️", "CLOUDFLARE-EDGE", "www.cloudflare.com")
+
 private val VERIFIED_LATENCY_TARGETS = listOf(
     RegionalLatencyTarget("us", "United States", "N. Virginia", "🇺🇸", "us-east-1", "s3.us-east-1.amazonaws.com"),
     RegionalLatencyTarget("ph", "Philippines", "Makati", "🇵🇭", "PH-Makati", "speedtest.globe.com.ph.prod.hosts.ooklaserver.net", port = 8080),
@@ -117,6 +120,16 @@ private val VERIFIED_LATENCY_TARGETS = listOf(
     RegionalLatencyTarget("za-leaseweb", "South Africa", "Johannesburg", "🇿🇦", "LEASEWEB-JNB", "speedtest.jnb1.za.leaseweb.net", port = 8080),
 )
 
+/** Cloudflare-published edge ranges supplied for validating resolved Cloudflare locations. */
+internal val CLOUDFLARE_EDGE_RANGES = listOf(
+    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+    "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+    "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+    "104.24.0.0/14", "172.64.0.0/13", "2400:cb00::/32", "2606:4700::/32",
+    "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29",
+    "2c0f:f248::/32", "8::/32", "131.0.72.0/22",
+)
+
 /**
  * Add every ISO country/territory flag (plus EU and UN) to the dashboard. Rows without a verified
  * public test host are directory entries only and are never presented as measured ping servers.
@@ -157,7 +170,6 @@ internal val BONUS_LATENCY_TARGET_IDS = setOf("au", "jp", "uk", "us")
 internal val VIP_LATENCY_TARGET_IDS = setOf("hk", "my", "id", "kr", "gt-ookla", "ar-ookla", "bw-ookla", "gh-ookla")
 internal val PRO_LATENCY_TARGET_IDS = setOf("za", "inh", "nz", "tw", "bo-ookla", "ps-ookla", "sa-ookla", "pk-ookla")
 internal val NEW_LATENCY_TARGET_IDS = setOf("ph-manila3", "sg-leaseweb", "usny-leaseweb", "jp-leaseweb", "au-leaseweb")
-internal const val REGIONAL_LATENCY_AUTO_REFRESH_MS = 2_000L
 internal const val HIGH_SPEED_LATENCY_THRESHOLD_MS = 150L
 private const val SINGAPORE_BLUE_LATENCY_MS = 120L
 private const val SINGAPORE_GREEN_LATENCY_MS = 240L
@@ -239,10 +251,17 @@ internal fun retainSuccessfulLatencyResults(
     refreshed: Map<String, RegionalLatencyResult>,
 ): Map<String, RegionalLatencyResult> = targets.associate { target ->
     val latest = refreshed[target.id]
-    val retained = if (latest?.latencyMs != null) {
-        latest.copy(isStale = false)
-    } else {
-        previous[target.id]?.copy(isStale = true) ?: latest
+    val prior = previous[target.id]
+    val retained = when {
+        latest?.latencyMs != null -> latest.copy(
+            ipAddress = latest.ipAddress ?: prior?.ipAddress,
+            isStale = false,
+        )
+        prior != null -> prior.copy(
+            ipAddress = latest?.ipAddress ?: prior.ipAddress,
+            isStale = true,
+        )
+        else -> latest
     }
     target.id to (retained ?: RegionalLatencyResult(ipAddress = null, latencyMs = null))
 }
@@ -256,6 +275,9 @@ private fun probeTarget(
     val address = runCatching {
         network.getAllByName(hostname).firstOrNull { it is Inet4Address } as? Inet4Address
     }.getOrNull() ?: return RegionalLatencyResult(ipAddress = null, latencyMs = null)
+    if (target.id == "cloudflare-edge" && !isInCloudflareIpv4Range(address)) {
+        return RegionalLatencyResult(ipAddress = null, latencyMs = null)
+    }
 
     val samples = ArrayList<Long>(PROBE_ATTEMPTS)
     repeat(PROBE_ATTEMPTS) {
@@ -274,6 +296,19 @@ private fun probeTarget(
         ipAddress = address.hostAddress,
         latencyMs = samples.sorted().getOrNull(samples.size / 2),
     )
+}
+
+private fun isInCloudflareIpv4Range(address: Inet4Address): Boolean {
+    val value = address.address.fold(0L) { acc, byte -> (acc shl 8) or (byte.toInt() and 0xFF).toLong() }
+    return CLOUDFLARE_EDGE_RANGES.any { cidr ->
+        if (":" in cidr) return@any false
+        val parts = cidr.split('/')
+        if (parts.size != 2) return@any false
+        val base = parts[0].split('.').fold(0L) { acc, octet -> (acc shl 8) or octet.toLong() }
+        val prefix = parts[1].toIntOrNull() ?: return@any false
+        val mask = if (prefix == 0) 0L else (0xFFFF_FFFFL shl (32 - prefix)) and 0xFFFF_FFFFL
+        (value and mask) == (base and mask)
+    }
 }
 
 private const val HTTPS_PORT = 443

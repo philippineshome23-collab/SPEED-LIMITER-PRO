@@ -39,6 +39,12 @@ internal object MonolabsDnsServers {
             servers = listOf("9.9.9.9", "149.112.112.112"),
             description = "Malware-domain protection; does not provide general ad blocking.",
         ),
+        MonolabsDnsProfile(
+            id = "mullvad",
+            label = "Mullvad DNS · Privacy",
+            servers = listOf("194.242.2.2"),
+            description = "Privacy-focused public resolver; no general ad blocking.",
+        ),
     )
 
     fun forProfile(profile: String): List<String> =

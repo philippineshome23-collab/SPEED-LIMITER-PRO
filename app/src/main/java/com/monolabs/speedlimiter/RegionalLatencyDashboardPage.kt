@@ -36,6 +36,7 @@ internal fun RegionalLatencyDashboardPage(
     newTargetIds: Set<String>,
     isRefreshing: Boolean,
     lastUpdatedAtMs: Long?,
+    googlePingMessage: String?,
     selectedTargetId: String,
     showAllTargets: Boolean,
     darkMode: Boolean,
@@ -48,7 +49,7 @@ internal fun RegionalLatencyDashboardPage(
     val secondaryText = if (darkMode) Color(0xFFABB8BC) else Color(0xFF52636A)
     val accent = Color(0xFF00C4D8)
     // Keep location rows in a stable order across refreshes so the selected location never jumps.
-    val orderedTargets = targets
+    val orderedTargets = targets.filterNot { it.country.equals("United States", ignoreCase = true) }
     val visibleTargets = if (showAllTargets) orderedTargets else orderedTargets.take(3)
 
     Column(
@@ -61,18 +62,27 @@ internal fun RegionalLatencyDashboardPage(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("${orderedTargets.size} LOCATIONS", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("AUTO REFRESH · 2s BETWEEN SCANS", color = secondaryText, fontSize = 9.sp)
+                Text("TAP SCAN TO UPDATE SERVERS", color = secondaryText, fontSize = 9.sp)
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(if (isRefreshing) Color(0xFF343A3C) else accent)
+                    .size(43.dp)
+                    .shadow(7.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(
+                        if (isRefreshing) Color(0xFF343A3C)
+                        else Brush.linearGradient(listOf(Color(0xFF7CFFFF), Color(0xFF008A9A)))
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
                     .clickable(enabled = !isRefreshing, onClick = onRefresh)
-                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                    .padding(1.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("REFRESH", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("ϟ", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 26.sp, fontWeight = FontWeight.Black)
             }
+        }
+        googlePingMessage?.let { message ->
+            Text(message, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         visibleTargets.forEach { target ->
             val result = results[target.id]
@@ -192,7 +202,7 @@ internal fun RegionalLatencyDashboardPage(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (showAllTargets) "SHOW FEWER LOCATIONS" else "VIEW ALL LOCATIONS (${targets.size})",
+                if (showAllTargets) "SHOW FEWER LOCATIONS" else "VIEW ALL LOCATIONS (${orderedTargets.size})",
                 color = accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,

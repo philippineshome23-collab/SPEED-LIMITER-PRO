@@ -29,9 +29,11 @@ indicator and required foreground notification.
 The `Global Locations` page makes lightweight TCP latency checks to 38 public AWS regional S3
 endpoints and 42 public Ookla/Leaseweb test servers: Makati, Philippines, plus locations across
 the Americas, Europe, Asia, Africa, and Oceania. It resolves and displays each
-tested IP at runtime and shows measured latency with blue (strongest), green, and red tiers. A new
-scan starts two seconds after the previous scan completes while the page is open; scans do not
-overlap. Choosing a row highlights a test target and labels
+tested IP at runtime and shows measured latency with blue (strongest), green, and red tiers. The
+dashboard also probes the real Cloudflare Edge endpoint and accepts only addresses in the supplied
+Cloudflare ranges. A scan
+runs only when the user taps the lightning button; scans do not overlap, and the last successful IP
+is retained when a later probe temporarily fails. Choosing a row highlights a test target and labels
 the active VPN notification with that location; it does not route traffic through the test endpoint
 or boost cellular signal. These are public test endpoints, not MONOLABS VPN servers. The probes bind
 to a non-VPN underlying network. The dashboard also includes every ISO country/territory flag, plus
@@ -60,7 +62,8 @@ While MONOLABS VPN is active, the menu's VPN DNS picker defaults to AdGuard DNS
 (`94.140.14.14`, `94.140.15.15`) for ad/tracker-domain filtering. Google Public DNS
 (`8.8.8.8`, `8.8.4.4`), Cloudflare (`1.1.1.1`, `1.0.0.1`), and Quad9
 (`9.9.9.9`, `149.112.112.112`) are optional alternatives; choosing one resolver profile replaces
-the other rather than mixing providers. Google, Cloudflare, and Quad9 do not provide general ad
+the other rather than mixing providers. Mullvad DNS is also available as a privacy-focused resolver.
+Google, Cloudflare, Quad9, and Mullvad do not provide general ad
 blocking. AdGuard can filter many app ad domains, but DNS filtering cannot reliably block YouTube
 ads or ads served from the same domains as app content. Apps that use their own encrypted DNS
 (DoH/DoT) may bypass filtering. Resolver selection affects domain lookups, not raw connection
