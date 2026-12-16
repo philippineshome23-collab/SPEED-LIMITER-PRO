@@ -262,6 +262,10 @@ class WeakNetworkVpnService : android.net.VpnService() {
                 ?: readUnderlyingNetwork()
             stopPipeline()
             activeUnderlyingNetwork.set(underlyingNetwork)
+            if (config.deadServer) {
+                establishDeadServer(config, underlyingNetwork)
+                return
+            }
             val credentials = SocksCredentials(
                 username = "pakomo_${UUID.randomUUID().toString().replace("-", "")}",
                 password = UUID.randomUUID().toString().replace("-", "") +
@@ -395,6 +399,38 @@ class WeakNetworkVpnService : android.net.VpnService() {
             Log.e(TAG, "Failed to start local forwarding", error)
             stopWithError(error.toUserMessage())
         }
+    }
+
+    /**
+     * A failed latency target is intentionally a hard stop, not a falsely healthy fallback. The
+     * selected apps are captured by the VPN interface, but no TUN-to-network engine is started,
+     * so their packets cannot bypass the dead-server state and throughput remains zero.
+     */
+    private fun establishDeadServer(
+        config: VpnRuntimeConfig,
+        underlyingNetwork: UnderlyingNetwork,
+    ) {
+        val builder = baseBuilder(
+            allowedPackages = config.selectedPackages,
+            applyAllowedApps = config.scope == TargetScope.APPLICATIONS,
+            underlyingNetwork = underlyingNetwork,
+        )
+            .addRoute("0.0.0.0", 0)
+            .addAddress("fd77:77:77::1", 128)
+            .addRoute("::", 0)
+        tunnelInterface = builder.establish()
+            ?: error("Android rejected the dead-server VPN interface")
+        startUnderlyingNetworkTracking()
+        activeVpnConfig = config
+        activeScopeLabel = "DEAD SERVER"
+        latestUploadBytesPerSecond = 0L
+        latestDownloadBytesPerSecond = 0L
+        VpnServiceController.publish(EngineStage.FORWARDING, "Dead server · traffic blocked")
+        updateNotification(
+            "MONOLABS · DEAD SERVER",
+            "↑ 0 b/s    ↓ 0 b/s  ·  Traffic blocked",
+        )
+        Log.w(TAG, "Dead server selected; forwarding intentionally disabled")
     }
 
     private fun stopValidation() {

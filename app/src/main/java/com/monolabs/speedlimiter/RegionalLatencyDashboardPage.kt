@@ -79,6 +79,7 @@ internal fun RegionalLatencyDashboardPage(
             val latency = result?.latencyMs
             val noResponse = lastUpdatedAtMs != null && result != null && latency == null
             val signalColor = when {
+                noResponse -> Color(0xFFFF5D5D)
                 latency == null -> secondaryText
                 target.id == "sg" || target.id == "sg-leaseweb" -> when {
                     latency < 120L -> Color(0xFF4285FF)
@@ -148,7 +149,11 @@ internal fun RegionalLatencyDashboardPage(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            latency?.let { "$it ms" } ?: "— ms",
+                            when {
+                                noResponse -> "DEAD"
+                                latency != null -> "$latency ms"
+                                else -> "— ms"
+                            },
                             color = signalColor,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,

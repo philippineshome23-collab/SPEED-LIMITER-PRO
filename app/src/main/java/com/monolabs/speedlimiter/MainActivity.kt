@@ -433,7 +433,11 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         error = null
         limitsDirty = false
         networkStatus = readNetworkStatus(context)
-        addLog("Connecting. $networkStatus")
+        val selectedLatencyResult = regionalLatencyResults[selectedLatencyTargetId]
+        val deadServer = regionalLatencyLastUpdatedMs != null &&
+            selectedLatencyResult != null &&
+            selectedLatencyResult.latencyMs == null
+        addLog(if (deadServer) "Selected server is dead; traffic will remain at 0 kb/s." else "Connecting. $networkStatus")
         val rule = NetworkRule(
             id = "monolabs-user-limit",
             name = "MONOLABS",
@@ -453,7 +457,10 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             }
             uiPreferences.edit()
                 .putString("selected_latency_target_id", selectedTarget.id)
-                .putString("notification_location_label", "${selectedTarget.flag} $city")
+                .putString(
+                    "notification_location_label",
+                    "${if (deadServer) "❌ " else ""}${selectedTarget.flag} $city",
+                )
                 .apply()
         }
         VpnServiceController.start(
@@ -463,6 +470,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             targetDomains = emptyList(),
             domainsByPackage = emptyMap(),
             rule = rule,
+            deadServer = deadServer,
         )
     }
 
@@ -486,6 +494,10 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             uploadKbps = uploadKbps,
             isSystem = false,
         )
+        val selectedLatencyResult = regionalLatencyResults[selectedLatencyTargetId]
+        val deadServer = regionalLatencyLastUpdatedMs != null &&
+            selectedLatencyResult != null &&
+            selectedLatencyResult.latencyMs == null
         pendingConfigId = VpnServiceController.update(
             context = context,
             scope = TargetScope.APPLICATIONS,
@@ -493,6 +505,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             targetDomains = emptyList(),
             domainsByPackage = emptyMap(),
             rule = rule,
+            deadServer = deadServer,
         )
         limitsDirty = false
     }

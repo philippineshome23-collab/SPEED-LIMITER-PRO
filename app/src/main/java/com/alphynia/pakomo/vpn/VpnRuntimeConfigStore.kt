@@ -20,6 +20,7 @@ internal data class VpnRuntimeConfig(
     val domainsByPackage: Map<String, List<String>>,
     val rule: NetworkRule,
     val useKotlinKernel: Boolean = false,
+    val deadServer: Boolean = false,
     // The store key, carried inside the config so the service can report which configuration it
     // actually applied (see VpnServiceController.appliedConfigId) — lets callers confirm a hot
     // update / start really took effect instead of only observing the coarse EngineStage.
@@ -38,6 +39,7 @@ internal object VpnRuntimeConfigStore {
         domainsByPackage: Map<String, List<String>>,
         rule: NetworkRule,
         useKotlinKernel: Boolean = false,
+        deadServer: Boolean = false,
     ): Long {
         val id = nextId.incrementAndGet()
         pending[id] = VpnRuntimeConfig(
@@ -47,6 +49,7 @@ internal object VpnRuntimeConfigStore {
             domainsByPackage = domainsByPackage,
             rule = rule,
             useKotlinKernel = useKotlinKernel,
+            deadServer = deadServer,
             configId = id,
         )
         while (pending.size > MAX_PENDING_CONFIGS) {
