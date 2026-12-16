@@ -450,8 +450,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     val running = runtime.stage == EngineStage.FORWARDING ||
         runtime.stage == EngineStage.STARTING
-    // Keep Cloudflare for the dedicated speed-test provider, but hide it from the server dashboard.
-    val availableRegionalTargets = REGIONAL_LATENCY_TARGETS
+    // Keep only verified public probe endpoints in the server dashboard. Catalog-only locations
+    // without a tested hostname are not active servers and should not be shown as working.
+    val availableRegionalTargets = REGIONAL_LATENCY_TARGETS.filter { it.hostname != null }
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val usageRows = remember(usageTotals, appLabels) { summarizeAppTraffic(usageTotals, appLabels) }
     val usageTotalBytes = usageRows.sumOf(AppTrafficUsage::totalBytes)

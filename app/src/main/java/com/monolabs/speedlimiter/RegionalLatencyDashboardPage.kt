@@ -51,9 +51,14 @@ internal fun RegionalLatencyDashboardPage(
     val measuredLatencies = results.values.mapNotNull { it.latencyMs }
     val fastestLatency = measuredLatencies.minOrNull()
     val slowestLatency = measuredLatencies.maxOrNull()
-    // Show every dashboard location with its resolved IP and live TCP ping.
+    // Show only active dashboard locations with a resolved IP after the first scan.
     // Cloudflare remains available to the separate speed-test feature but is hidden here.
-    val orderedTargets = targets.filterNot { it.id == "cloudflare-ultra" }
+    val scanCompleted = results.isNotEmpty()
+    val orderedTargets = targets.filter { target ->
+        target.id != "cloudflare-ultra" &&
+            target.hostname != null &&
+            (!scanCompleted || results[target.id]?.ipAddress != null)
+    }
     val visibleTargets = if (showAllTargets) orderedTargets else orderedTargets.take(3)
 
     Column(
