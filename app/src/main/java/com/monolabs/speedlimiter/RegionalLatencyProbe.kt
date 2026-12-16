@@ -301,9 +301,9 @@ private fun probeTarget(
     }
 
     val latency = samples.sorted().getOrNull(samples.size / 2)
-    val location = if (target.id == "cloudflare-ultra") fetchCloudflareIpLocation(address.hostAddress) else null
+    val location = if (target.id == "cloudflare-ultra") fetchCloudflareIpLocation(address.hostAddress ?: target.hostname.orEmpty()) else null
     return RegionalLatencyResult(
-        ipAddress = address.hostAddress,
+        ipAddress = address.hostAddress ?: target.hostname,
         latencyMs = latency,
         city = location?.optString("city")?.takeIf { it.isNotBlank() },
         region = location?.optString("region")?.takeIf { it.isNotBlank() },
