@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,110 +30,89 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alphynia.pakomo.R
 
-private data class WhatsNewServer(val flag: String, val name: String, val detail: String)
-
-private val WHATS_NEW_SERVERS = listOf(
-    WhatsNewServer("🇵🇭", "Manila 3", "New server location added"),
-    WhatsNewServer("🇸🇬", "Singapore", "Faster signal profile refreshed"),
-    WhatsNewServer("🇺🇸", "New York", "Server connection fixed"),
-    WhatsNewServer("🇯🇵", "Tokyo", "Server connection fixed"),
-    WhatsNewServer("🇦🇺", "Sydney", "Server connection fixed"),
-)
-
 private const val MONOLABS_FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61594131315720"
 
 @Composable
 internal fun WhatsNewPage(
     darkMode: Boolean,
     onExit: () -> Unit,
+    onContinue: () -> Unit,
     onFollowFacebook: () -> Unit,
 ) {
-    val background = if (darkMode) Color(0xFF0C141A) else Color(0xFFF3F6F7)
-    val card = if (darkMode) Color(0xFF1E2B33) else Color.White
+    val background = if (darkMode) Color(0xFF08111D) else Color(0xFFF3F6F7)
     val primary = if (darkMode) Color.White else Color(0xFF172126)
     val secondary = if (darkMode) Color(0xFFB6C6CC) else Color(0xFF52636A)
     val accent = Color(0xFF00D4E8)
 
-    LazyColumn(
-        modifier = Modifier.fillMaxWidth().background(background),
-        verticalArrangement = Arrangement.spacedBy(13.dp),
+    Column(
+        modifier = Modifier.fillMaxWidth().background(background).padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF15394A), Color(0xFF101820))))
-                    .border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(28.dp))
-                    .padding(top = 14.dp, start = 16.dp, end = 16.dp, bottom = 18.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(
-                        painter = painterResource(R.drawable.monolabs_update_anime_girls),
-                        contentDescription = "MONOLABS anime girls holding headphones",
-                        modifier = Modifier.size(width = 190.dp, height = 235.dp),
-                        contentScale = ContentScale.Fit,
-                    )
-                    Text("MONOLABS SERVER WHAT'S NEW", color = accent, fontSize = 18.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-                    Text("SPEED LIMITER PRO", color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                }
-            }
-        }
-        item {
-            Text("MONOLABS ADDED SERVER LOCATION", color = accent, fontSize = 14.sp, fontWeight = FontWeight.Black)
-        }
-        items(WHATS_NEW_SERVERS.size) { index ->
-            val server = WHATS_NEW_SERVERS[index]
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(8.dp, RoundedCornerShape(20.dp))
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(card)
-                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 15.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(server.flag, fontSize = 30.sp)
-                Spacer(Modifier.size(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(server.name, color = primary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text(server.detail, color = secondary, fontSize = 11.sp)
-                }
-                Text("NEW", color = Color(0xFF59D6AA), fontSize = 10.sp, fontWeight = FontWeight.Black)
-            }
-        }
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(card)
-                    .border(1.dp, Color(0xFF3D5660), RoundedCornerShape(20.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("SERVER UPDATE", color = primary, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                Text("Fixed server connections and refreshed the server dashboard.", color = secondary, fontSize = 12.sp)
-                Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF1877F2)).clickable(onClick = onFollowFacebook).padding(vertical = 13.dp),
-                    contentAlignment = Alignment.Center,
+        Box(
+            modifier = Modifier.fillMaxWidth().shadow(16.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF1A355A), Color(0xFF0D1829))))
+                .border(1.5.dp, accent.copy(alpha = 0.72f), RoundedCornerShape(30.dp))
+                .padding(horizontal = 18.dp, vertical = 20.dp),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Text("✦  NEW UPDATE  ✦", color = Color(0xFF7CFFFF), fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+                Image(
+                    painter = painterResource(R.drawable.monolabs_update_anime_girls),
+                    contentDescription = "MONOLABS update logo",
+                    modifier = Modifier.size(width = 190.dp, height = 210.dp),
+                    contentScale = ContentScale.Fit,
+                )
+                Text("MONOLABS WHAT'S NEW", color = accent, fontSize = 21.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                Text("SPEED LIMITER PRO", color = Color.White.copy(alpha = 0.78f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                Text("New latency profiles and refreshed Cloudflare server locations are ready.", color = Color(0xFFD6E7F5), fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 18.sp)
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.18f)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    Text("FOLLOW FB PAGE MONOLABS ADMIN", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    UpdateLine("⚡", "Ultra Speed Latency", "one.one.one.one")
+                    UpdateLine("◌", "Slow Latency", "server response issue shown separately")
+                    UpdateLine("☁", "Cloudflare Edge", "updated IP location checks")
                 }
-                Text(MONOLABS_FACEBOOK_URL, color = Color(0xFF8FCBFF), fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
         }
-        item {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(accent).clickable(onClick = onExit).padding(vertical = 14.dp),
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF263642))
+                    .border(1.dp, Color(0xFF617581), RoundedCornerShape(16.dp)).clickable(onClick = onExit).padding(vertical = 15.dp),
                 contentAlignment = Alignment.Center,
-            ) {
-                Text("EXIT", color = Color.Black, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
-            }
-            Spacer(Modifier.height(8.dp))
+            ) { Text("EXIT", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp) }
+            Box(
+                modifier = Modifier.weight(1.35f).clip(RoundedCornerShape(16.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF7CFFFF), accent))).clickable(onClick = onContinue).padding(vertical = 15.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("CONTINUE", color = Color.Black, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp) }
         }
+        Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (darkMode) Color(0xFF142331) else Color.White)
+                .border(1.dp, Color(0xFF3D5660), RoundedCornerShape(18.dp)).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("MONOLABS SERVER UPDATE", color = primary, fontSize = 14.sp, fontWeight = FontWeight.Black)
+            Text("Tap CONTINUE to view the refreshed server locations and latency profiles.", color = secondary, fontSize = 11.sp, lineHeight = 16.sp)
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color(0xFF1877F2)).clickable(onClick = onFollowFacebook).padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("FOLLOW FB PAGE MONOLABS ADMIN", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black) }
+            Text(MONOLABS_FACEBOOK_URL, color = Color(0xFF8FCBFF), fontSize = 8.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+        Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun UpdateLine(icon: String, title: String, detail: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text(icon, color = Color(0xFF7CFFFF), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(detail, color = Color(0xFFB7C5D6), fontSize = 9.sp)
+        }
+        Text("ADDED", color = Color(0xFF59D6AA), fontSize = 8.sp, fontWeight = FontWeight.Black)
     }
 }

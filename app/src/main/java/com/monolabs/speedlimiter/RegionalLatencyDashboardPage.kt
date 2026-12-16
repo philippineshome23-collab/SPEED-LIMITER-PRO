@@ -48,6 +48,10 @@ internal fun RegionalLatencyDashboardPage(
     val primaryText = if (darkMode) Color.White else Color(0xFF172126)
     val secondaryText = if (darkMode) Color(0xFFABB8BC) else Color(0xFF52636A)
     val accent = Color(0xFF00C4D8)
+    val measuredLatencies = results.values.mapNotNull { it.latencyMs }
+    val fastestLatency = measuredLatencies.minOrNull()
+    val slowestLatency = measuredLatencies.maxOrNull()
+    val ultraLatency = results["cloudflare-ultra"]?.latencyMs
     // Keep location rows in a stable order across refreshes so the selected location never jumps.
     val orderedTargets = targets.filterNot { it.country.equals("United States", ignoreCase = true) }
     val visibleTargets = if (showAllTargets) orderedTargets else orderedTargets.take(3)
@@ -84,6 +88,25 @@ internal fun RegionalLatencyDashboardPage(
         googlePingMessage?.let { message ->
             Text(message, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
+        LatencyProfileCard(
+            title = "Excellent Performance",
+            subtitle = "Versatile and multi-functional",
+            latencyMs = fastestLatency,
+            accent = Color(0xFF65D98E),
+        )
+        LatencyProfileCard(
+            title = "Slow Latency",
+            subtitle = "Slow Connection response · server issue, not speed limiter",
+            latencyMs = slowestLatency,
+            accent = Color(0xFFFFB74D),
+        )
+        LatencyProfileCard(
+            title = "Ultra Speed Latency",
+            subtitle = "Fast response for Facebook and YouTube · one.one.one.one",
+            latencyMs = ultraLatency,
+            accent = Color(0xFF7CFFFF),
+            onClick = { onSelectTarget("cloudflare-ultra") },
+        )
         visibleTargets.forEach { target ->
             val result = results[target.id]
             val latency = result?.latencyMs
@@ -210,6 +233,49 @@ internal fun RegionalLatencyDashboardPage(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+@Composable
+private fun LatencyProfileCard(
+    title: String,
+    subtitle: String,
+    latencyMs: Long?,
+    accent: Color,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(5.dp, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFF17263D))
+            .border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(18.dp))
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFF293A55), Color(0xFF101A2A))))
+                .border(2.dp, accent.copy(alpha = 0.75f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("⚡", color = accent, fontSize = 21.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = Color(0xFFB7C5D6), fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Text(
+            latencyMs?.let { "$it ms" } ?: "—",
+            color = accent,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 

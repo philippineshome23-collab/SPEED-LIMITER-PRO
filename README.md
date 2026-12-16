@@ -44,6 +44,11 @@ See
 [AWS's regional S3 endpoint list](https://docs.aws.amazon.com/general/latest/gr/s3.html) and
 [Ookla's server directory](https://bench.laset.com/servers.html).
 
+Opening the What's New notification first shows a branded update card with EXIT and CONTINUE
+actions. CONTINUE opens the latency dashboard, which includes Excellent Performance, Slow Latency
+(slow server response, separate from the speed limiter), and Ultra Speed Latency using
+`one.one.one.one`.
+
 All verified latency-test locations are available without ads or locks. The dashboard shows one flat
 location list and a Waiting-for-test state when no measurement is available. Verified endpoint rows
 show their measured latency in milliseconds and signal bars derived from that latency. These are TCP

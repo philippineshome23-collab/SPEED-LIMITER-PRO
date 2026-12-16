@@ -453,7 +453,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     val running = runtime.stage == EngineStage.FORWARDING ||
         runtime.stage == EngineStage.STARTING
-    val availableRegionalTargets = listOf(CLOUDFLARE_LOS_ANGELES_TARGET, CLOUDFLARE_EDGE_TARGET) + REGIONAL_LATENCY_TARGETS
+    val availableRegionalTargets = listOf(CLOUDFLARE_LOS_ANGELES_TARGET, CLOUDFLARE_ULTRA_TARGET, CLOUDFLARE_EDGE_TARGET) + REGIONAL_LATENCY_TARGETS
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val usageRows = remember(usageTotals, appLabels) { summarizeAppTraffic(usageTotals, appLabels) }
     val usageTotalBytes = usageRows.sumOf(AppTrafficUsage::totalBytes)
@@ -1085,6 +1085,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 WhatsNewPage(
                     darkMode = darkMode,
                     onExit = { page = MonoLabsPage.HOME },
+                    onContinue = { page = MonoLabsPage.REGIONAL_LATENCY_DASHBOARD },
                     onFollowFacebook = {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.facebook.com/profile.php?id=61594131315720")))
                     },
