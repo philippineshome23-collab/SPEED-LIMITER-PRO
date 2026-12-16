@@ -12,9 +12,24 @@ android {
         applicationId = "com.monolabs.speedlimiter"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 2
         versionName = "1.0"
         buildConfigField("boolean", "USE_KOTLIN_KERNEL", "true")
+    }
+
+    signingConfigs {
+        create("monolabsStable") {
+            storeFile = rootProject.file("signing/monolabs-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("monolabsStable")
+        }
     }
 
     compileOptions {
