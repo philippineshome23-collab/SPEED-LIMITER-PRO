@@ -83,14 +83,35 @@ internal fun RegionalLatencyDashboardPage(
             ) {
                 Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(cardColor)
-                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFF163D48), Color(0xFF10252E))))
+                        .border(1.4.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(13.dp))
+                        .clickable(onClick = onRefresh)
+                        .padding(horizontal = 13.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Text("⚡ PING", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Black)
-                    Text(fastestLatency?.let { "$it ms" } ?: "— ms", color = primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            listOf(5.dp, 8.dp, 11.dp).forEach { barHeight ->
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(barHeight)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(accent),
+                                )
+                            }
+                        }
+                        Text("PING", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+                    }
+                    Text(fastestLatency?.let { "$it ms" } ?: "— ms", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Row(
                     modifier = Modifier
