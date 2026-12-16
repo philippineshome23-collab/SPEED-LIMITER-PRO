@@ -425,11 +425,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var selectedLatencyTargetId by remember {
         mutableStateOf(uiPreferences.getString("selected_latency_target_id", "sg") ?: "sg")
     }
-    var selectedDnsProfile by remember {
-        mutableStateOf(
-            MonolabsDnsServers.profile(uiPreferences.getString("dns_profile", "adguard") ?: "adguard").id,
-        )
-    }
+    val selectedDnsProfile = MonolabsDnsServers.profile("cloudflare").id
     var showAllLatencyTargets by remember { mutableStateOf(false) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
     var cellularError by remember { mutableStateOf<String?>(null) }
@@ -681,7 +677,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         )
     }
 
-    LaunchedEffect(runtime.stage, download, upload, downloadUnit, uploadUnit, limitsDirty, selectedDnsProfile) {
+    LaunchedEffect(runtime.stage, download, upload, downloadUnit, uploadUnit, limitsDirty) {
         if (runtime.stage != EngineStage.FORWARDING || !limitsDirty) return@LaunchedEffect
         delay(300)
         val downloadKbps = speedLimitKbps(download, downloadUnit)
@@ -837,14 +833,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                                 "Update failed: ${it.message ?: "download unavailable"}"
                             },
                         )
-                    }
-                },
-                selectedDnsProfileId = selectedDnsProfile,
-                onSelectDnsProfile = { profileId ->
-                    selectedDnsProfile = MonolabsDnsServers.profile(profileId).id
-                    uiPreferences.edit().putString("dns_profile", selectedDnsProfile).apply()
-                    if (runtime.stage == EngineStage.FORWARDING || runtime.stage == EngineStage.STARTING) {
-                        limitsDirty = true
                     }
                 },
             )
@@ -1223,11 +1211,8 @@ private fun Header(
     onToggleDarkMode: () -> Unit,
     onClearLogs: () -> Unit,
     onUpdateApp: () -> Unit,
-    selectedDnsProfileId: String,
-    onSelectDnsProfile: (String) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    var dnsDialogOpen by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Image(
             painter = painterResource(R.drawable.monolabs_intro_character),
@@ -1280,13 +1265,6 @@ private fun Header(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("VPN DNS · ${MonolabsDnsServers.profile(selectedDnsProfileId).label}") },
-                    onClick = {
-                        dnsDialogOpen = true
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
                     text = { Text("Connection Logs") },
                     onClick = {
                         onPageChange(MonoLabsPage.LOGS)
@@ -1316,47 +1294,6 @@ private fun Header(
                 )
             }
         }
-    }
-    if (dnsDialogOpen) {
-        AlertDialog(
-            onDismissRequest = { dnsDialogOpen = false },
-            title = { Text("VPN DNS PROFILE") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "AdGuard is the default for app ad/tracker filtering. DNS filtering cannot reliably remove YouTube ads, and changing DNS does not increase raw download speed.",
-                        color = SecondaryText,
-                        fontSize = 12.sp,
-                    )
-                    MonolabsDnsServers.profiles.forEach { profile ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (profile.id == selectedDnsProfileId) Color(0xFF15363B) else Field)
-                                .clickable {
-                                    onSelectDnsProfile(profile.id)
-                                    dnsDialogOpen = false
-                                }
-                                .padding(11.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(profile.label, color = PrimaryText, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                if (profile.id == selectedDnsProfileId) {
-                                    Text("ACTIVE", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Text(profile.servers.joinToString(" · "), color = Cyan, fontSize = 11.sp)
-                            Text(profile.description, color = SecondaryText, fontSize = 10.sp)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { dnsDialogOpen = false }) { Text("CLOSE") }
-            },
-        )
     }
     Spacer(Modifier.height(14.dp))
     Row(
