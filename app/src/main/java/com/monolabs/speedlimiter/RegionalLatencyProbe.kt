@@ -376,8 +376,8 @@ private val VERIFIED_LATENCY_TARGETS = listOf(
     RegionalLatencyTarget("catalog-ye", "Yemen", "Yemen", "🇾🇪", "YE", null),
     RegionalLatencyTarget("catalog-zm", "Zambia", "Zambia", "🇿🇲", "ZM", null),
     RegionalLatencyTarget("catalog-zw", "Zimbabwe", "Zimbabwe", "🇿🇼", "ZW", null),
-    RegionalLatencyTarget("catalog-eu", "European Union", "European Union", "🇪🇺", "EU", null),
-    RegionalLatencyTarget("catalog-un", "United Nations", "United Nations", "🇺🇳", "UN", null),
+    RegionalLatencyTarget("country-EU", "European Union", "European Union", "🇪🇺", "EU", null),
+    RegionalLatencyTarget("country-UN", "United Nations", "United Nations", "🇺🇳", "UN", null),
 )
 
 /** Cloudflare-published edge ranges supplied for validating resolved Cloudflare locations. */

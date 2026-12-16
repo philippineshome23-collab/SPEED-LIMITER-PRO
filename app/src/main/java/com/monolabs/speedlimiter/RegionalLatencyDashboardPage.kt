@@ -223,13 +223,13 @@ internal fun RegionalLatencyDashboardPage(
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                when {
+                Column(horizontalAlignment = Alignment.End) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            when {
                                 target.hostname == null -> "— ms"
                                 latency != null -> "$latency ms"
                                 else -> "— ms"
