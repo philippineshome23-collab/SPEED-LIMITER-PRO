@@ -51,17 +51,8 @@ internal fun RegionalLatencyDashboardPage(
     val measuredLatencies = results.values.mapNotNull { it.latencyMs }
     val fastestLatency = measuredLatencies.minOrNull()
     val slowestLatency = measuredLatencies.maxOrNull()
-    val cloudflareResult = results["cloudflare-ultra"]
-    val cloudflareLocation = listOfNotNull(
-        cloudflareResult?.city,
-        cloudflareResult?.region,
-        cloudflareResult?.country,
-    ).distinct().joinToString(", ").ifBlank { "Cloudflare network location" }
-    val cloudflareDetails = listOfNotNull(
-        cloudflareResult?.ipAddress?.let { "IP · $it" },
-        cloudflareLocation,
-    ).joinToString(" · ").ifBlank { "Scan to get Cloudflare IP details" }
-    // Show every verified probe target, including US regions, with its resolved IP and live TCP ping.
+    // Show every dashboard location with its resolved IP and live TCP ping.
+    // Cloudflare remains available to the separate speed-test feature but is hidden here.
     val orderedTargets = targets.filterNot { it.id == "cloudflare-ultra" }
     val visibleTargets = if (showAllTargets) orderedTargets else orderedTargets.take(3)
 
@@ -131,13 +122,6 @@ internal fun RegionalLatencyDashboardPage(
         googlePingMessage?.let { message ->
             Text(message, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
-        LatencyProfileCard(
-            title = "Cloudflare Server",
-            subtitle = cloudflareDetails,
-            latencyMs = cloudflareResult?.latencyMs,
-            accent = Color(0xFF7CFFFF),
-            onClick = { onSelectTarget("cloudflare-ultra") },
-        )
         visibleTargets.forEach { target ->
             val result = results[target.id]
             val latency = result?.latencyMs
