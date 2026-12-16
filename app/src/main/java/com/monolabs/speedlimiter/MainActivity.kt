@@ -198,6 +198,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UpdateReminderReceiver.schedule(this)
         window.statusBarColor = android.graphics.Color.rgb(16, 16, 16)
         window.navigationBarColor = android.graphics.Color.BLACK
         setContent {
