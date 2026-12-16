@@ -70,7 +70,7 @@ internal fun RegionalLatencyDashboardPage(
                     .shadow(7.dp, CircleShape)
                     .clip(CircleShape)
                     .background(
-                        if (isRefreshing) Color(0xFF343A3C)
+                        if (isRefreshing) Brush.solidColor(Color(0xFF343A3C))
                         else Brush.linearGradient(listOf(Color(0xFF7CFFFF), Color(0xFF008A9A)))
                     )
                     .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
