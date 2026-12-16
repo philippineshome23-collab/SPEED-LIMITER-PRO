@@ -172,6 +172,8 @@ internal val BONUS_LATENCY_TARGET_IDS = setOf("au", "jp", "uk", "us")
 internal val VIP_LATENCY_TARGET_IDS = setOf("hk", "my", "id", "kr", "gt-ookla", "ar-ookla", "bw-ookla", "gh-ookla")
 internal val PRO_LATENCY_TARGET_IDS = setOf("za", "inh", "nz", "tw", "bo-ookla", "ps-ookla", "sa-ookla", "pk-ookla")
 internal val NEW_LATENCY_TARGET_IDS = setOf("ph-manila3", "sg-leaseweb", "usny-leaseweb", "jp-leaseweb", "au-leaseweb")
+// Kept for existing unit-test/API compatibility; the UI no longer schedules automatic scans.
+internal const val REGIONAL_LATENCY_AUTO_REFRESH_MS = 2_000L
 internal const val HIGH_SPEED_LATENCY_THRESHOLD_MS = 150L
 private const val SINGAPORE_BLUE_LATENCY_MS = 120L
 private const val SINGAPORE_GREEN_LATENCY_MS = 240L
