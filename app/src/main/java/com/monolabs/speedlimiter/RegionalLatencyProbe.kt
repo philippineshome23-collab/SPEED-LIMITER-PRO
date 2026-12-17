@@ -45,6 +45,10 @@ internal data class RegionalLatencyResult(
  */
 internal val CLOUDFLARE_ULTRA_TARGET =
     RegionalLatencyTarget("cloudflare-ultra", "Cloudflare", "Cloudflare Server", "☁️", "CLOUDFLARE-1.1.1.1", "1.1.1.1")
+internal val CLOUDFLARE_EDGE_TARGET =
+    RegionalLatencyTarget("cloudflare-edge", "Global", "Cloudflare Edge", "M", "CLOUDFLARE-EDGE", "www.cloudflare.com")
+internal val CLOUDFLARE_LOS_ANGELES_TARGET =
+    RegionalLatencyTarget("cloudflare-los-angeles", "Cloudflare", "America/Los_Angeles (PST)", "M", "CLOUDFLARE-LAX-PST", "103.21.244.0")
 
 private val VERIFIED_LATENCY_TARGETS = listOf(
     RegionalLatencyTarget("us", "United States", "N. Virginia", "🇺🇸", "us-east-1", "s3.us-east-1.amazonaws.com"),
