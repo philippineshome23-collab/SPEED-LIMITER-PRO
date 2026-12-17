@@ -233,6 +233,7 @@ private enum class MonoLabsPage {
     SERVER_UPDATE,
     WHATS_NEW,
     LOGS,
+    SETTINGS,
 }
 
 class MainActivity : ComponentActivity() {
@@ -392,6 +393,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         )
     }
     var darkMode by remember { mutableStateOf(uiPreferences.getBoolean("dark_mode", true)) }
+    var backgroundTheme by remember { mutableStateOf(uiPreferences.getString("background_theme", "default") ?: "default") }
     var limitsDirty by remember { mutableStateOf(false) }
     var pendingConfigId by remember { mutableStateOf<Long?>(null) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
@@ -431,7 +433,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var publicServerId by remember { mutableStateOf(uiPreferences.getString("public_server_id", null)) }
     var publicServerExpiryMs by remember { mutableStateOf(uiPreferences.getLong("public_server_expiry_ms", 0L)) }
     var publicServerRotation by remember { mutableStateOf(uiPreferences.getInt("public_server_rotation", 0)) }
-    val selectedDnsProfile = MonolabsDnsServers.profile("public-dns").id
+    var selectedDnsProfile by remember {
+        mutableStateOf(uiPreferences.getString("dns_profile", "public-dns") ?: "public-dns")
+    }
     var showAllLatencyTargets by remember { mutableStateOf(true) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
     var cellularError by remember { mutableStateOf<String?>(null) }
@@ -853,9 +857,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    listOf(if (MonoLabsUi.darkMode) Color(0xFF15191C) else Color(0xFFE9EFF1), Screen, Screen)
-                )
+                backgroundBrush(backgroundTheme)
             ),
     ) {
         LazyColumn(
@@ -872,6 +874,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 downloadRate = runtime.stats.downloadBytesPerSecond,
                 onPageChange = { page = it },
                 onPublicServer = { publicServerDialogVisible = true },
+                showPublicServer = !publicAccessValid,
                 onClearLogs = { connectionLogs.clear() },
                 onUpdateApp = {
                     appUpdateProgress = 1
@@ -1133,6 +1136,58 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     },
                 )
             }
+            MonoLabsPage.SETTINGS -> item {
+                SettingsPage(
+                    backgroundTheme = backgroundTheme,
+                    selectedDnsProfile = selectedDnsProfile,
+                    updateStatus = appUpdateStatus,
+                    updateProgress = appUpdateProgress,
+                    onThemeSelected = { theme ->
+                        backgroundTheme = theme
+                        val isDark = theme != "basic"
+                        darkMode = isDark
+                        uiPreferences.edit()
+                            .putString("background_theme", theme)
+                            .putBoolean("dark_mode", isDark)
+                            .apply()
+                    },
+                    onDnsSelected = { profileId ->
+                        selectedDnsProfile = profileId
+                        uiPreferences.edit().putString("dns_profile", profileId).apply()
+                        if (running) limitsDirty = true
+                        addLog("DNS profile changed: ${MonolabsDnsServers.profile(profileId).label}")
+                    },
+                    onClearAppData = {
+                        uiPreferences.edit().clear().apply()
+                        publicServerId = null
+                        publicServerExpiryMs = 0L
+                        selectedDnsProfile = "public-dns"
+                        backgroundTheme = "default"
+                        darkMode = true
+                        addLog("App settings cleared")
+                    },
+                    onUpdateApp = {
+                        appUpdateProgress = 1
+                        appUpdateStatus = "Downloading latest app update... 1%"
+                        scope.launch {
+                            val result = downloadAndInstallLatestApk(context) { progress ->
+                                withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                    appUpdateProgress = progress
+                                    appUpdateStatus = "Downloading latest app update... $progress%"
+                                }
+                            }
+                            appUpdateStatus = result.fold(
+                                onSuccess = { "Download complete at 100%. Confirm the Android installer." },
+                                onFailure = {
+                                    appUpdateProgress = null
+                                    "Update failed: ${it.message ?: "download unavailable"}"
+                                },
+                            )
+                        }
+                    },
+                    onBack = { page = MonoLabsPage.HOME },
+                )
+            }
             MonoLabsPage.LOGS -> item {
                 ConnectionLogsPage(
                     entries = connectionLogs,
@@ -1230,6 +1285,13 @@ private fun MainBottomNavigationBar(
             selected = currentPage == MonoLabsPage.REGIONAL_LATENCY_DASHBOARD,
             onClick = { onNavigate(MonoLabsPage.REGIONAL_LATENCY_DASHBOARD) },
         )
+        BottomNavigationItem(
+            modifier = Modifier.weight(1f),
+            icon = "⚙",
+            label = "SETTINGS",
+            selected = currentPage == MonoLabsPage.SETTINGS,
+            onClick = { onNavigate(MonoLabsPage.SETTINGS) },
+        )
     }
 }
 
@@ -1261,6 +1323,133 @@ private fun BottomNavigationItem(
     }
 }
 
+
+
+private fun backgroundBrush(theme: String): Brush = when (theme) {
+    "basic" -> Brush.verticalGradient(listOf(Color(0xFFEAF5F7), Color(0xFFF7FAFB), Color(0xFFDDECEF)))
+    "classic" -> Brush.verticalGradient(listOf(Color(0xFF071E26), Color(0xFF102F38), Color(0xFF071217)))
+    else -> Brush.verticalGradient(listOf(if (MonoLabsUi.darkMode) Color(0xFF15191C) else Color(0xFFE9EFF1), Screen, Screen))
+}
+
+@Composable
+private fun SettingsPage(
+    backgroundTheme: String,
+    selectedDnsProfile: String,
+    updateStatus: String?,
+    updateProgress: Int?,
+    onThemeSelected: (String) -> Unit,
+    onDnsSelected: (String) -> Unit,
+    onClearAppData: () -> Unit,
+    onUpdateApp: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var section by remember { mutableStateOf<String?>(null) }
+    var pendingTheme by remember(backgroundTheme) { mutableStateOf(backgroundTheme) }
+    var pendingDns by remember(selectedDnsProfile) { mutableStateOf(selectedDnsProfile) }
+    var confirmClear by remember { mutableStateOf(false) }
+    val profileOptions = MonolabsDnsServers.profiles
+
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextButton(onClick = { if (section == null) onBack() else section = null }) {
+                Text("‹ BACK", color = Cyan, fontWeight = FontWeight.Bold)
+            }
+            Text(if (section == "theme") "BACKGROUND THEME" else if (section == "dns") "DNS PROVIDER" else "SETTINGS", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Black)
+        }
+        if (section == null) {
+            Text("Customize MONOLABS appearance and network preferences.", color = SecondaryText, fontSize = 11.sp)
+            SettingsActionCard("BACKGROUND THEME", "Choose Default, Basic, or Classic 3D", "▣") { section = "theme" }
+            SettingsActionCard(
+                "DNS PROVIDER",
+                profileOptions.firstOrNull { it.id == selectedDnsProfile }?.label ?: "Public DNS",
+                "◉",
+            ) { section = "dns" }
+            SettingsActionCard("CLEAR APP DATA", "Clear MONOLABS preferences and public access state", "⌫") { confirmClear = true }
+            SettingsActionCard("UPDATE APP", "Download and install the newest signed APK", "↻") { onUpdateApp() }
+            updateStatus?.let { Text(it, color = if (it.startsWith("Update failed")) Color(0xFFFF7777) else SecondaryText, fontSize = 11.sp) }
+            updateProgress?.let {
+                LinearProgressIndicator(progress = it / 100f, modifier = Modifier.fillMaxWidth(), color = Cyan, trackColor = Field)
+            }
+        } else if (section == "theme") {
+            Text("Select one background style, then press SAVE.", color = SecondaryText, fontSize = 11.sp)
+            listOf("default" to "Default", "basic" to "Basic", "classic" to "Classic 3D").forEach { (id, label) ->
+                SettingsChoiceRow(label, "${label} background theme", pendingTheme == id) { pendingTheme = id }
+            }
+            SettingsSaveButton {
+                onThemeSelected(pendingTheme)
+                section = null
+            }
+        } else {
+            Text("Select one resolver profile, then press CONFIRM.", color = SecondaryText, fontSize = 11.sp)
+            profileOptions.forEach { profile ->
+                SettingsChoiceRow(profile.label, profile.description, pendingDns == profile.id) { pendingDns = profile.id }
+            }
+            SettingsSaveButton(label = "CONFIRM") {
+                onDnsSelected(pendingDns)
+                section = null
+            }
+        }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("CLEAR APP DATA") },
+            text = { Text("This clears MONOLABS preferences, selected DNS, theme, and public-server access. The installed app and VPN package remain intact.") },
+            confirmButton = {
+                TextButton(onClick = { confirmClear = false; onClearAppData() }) { Text("CLEAR") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("CANCEL") } },
+        )
+    }
+}
+
+@Composable
+private fun SettingsActionCard(title: String, subtitle: String, icon: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().shadow(7.dp, RoundedCornerShape(17.dp)).clip(RoundedCornerShape(17.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF173B44), Color(0xFF20282B))))
+            .border(1.dp, Color(0xFF3F8992), RoundedCornerShape(17.dp)).clickable(onClick = onClick).padding(15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF0E6975)).border(1.dp, Cyan, CircleShape), contentAlignment = Alignment.Center) {
+            Text(icon, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = .7.sp)
+            Text(subtitle, color = Color(0xFFB8CED1), fontSize = 10.sp)
+        }
+        Text("›", color = Cyan, fontSize = 25.sp)
+    }
+}
+
+@Composable
+private fun SettingsChoiceRow(label: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(if (selected) Color(0xFF153D43) else Card)
+            .border(1.dp, if (selected) Cyan else Color(0xFF3A4649), RoundedCornerShape(15.dp)).clickable(onClick = onClick).padding(13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.size(22.dp).clip(CircleShape).border(2.dp, if (selected) Color(0xFF59D6AA) else SecondaryText, CircleShape).padding(4.dp)) {
+            if (selected) Box(modifier = Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFF59D6AA)))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(label, color = if (selected) Cyan else PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = SecondaryText, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun SettingsSaveButton(label: String = "SAVE", onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxWidth().shadow(8.dp, RoundedCornerShape(13.dp)).clip(RoundedCornerShape(13.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF5BEAF6), Color(0xFF087985))))
+            .clickable(onClick = onClick).padding(vertical = 13.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 1.sp) }
+}
 
 @Composable
 private fun PublicAccessCard(
@@ -1342,6 +1531,7 @@ private fun Header(
     downloadRate: Long,
     onPageChange: (MonoLabsPage) -> Unit,
     onPublicServer: () -> Unit,
+    showPublicServer: Boolean,
     onClearLogs: () -> Unit,
     onUpdateApp: () -> Unit,
 ) {
@@ -1359,7 +1549,7 @@ private fun Header(
             Text("SPEED LIMITER PRO", color = SecondaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
+            if (showPublicServer) Box(
                 modifier = Modifier
                     .shadow(8.dp, RoundedCornerShape(12.dp))
                     .clip(RoundedCornerShape(12.dp))
