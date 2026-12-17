@@ -1,10 +1,9 @@
 # MONOLABS
 
-MONOLABS is an Android per-app network speed limiter. It routes all other installed apps
+MONOLABS is an Android global network speed limiter. It routes all other installed apps
 (automatically included by default; Android excludes the VPN app itself) through an on-device
-`VpnService` forwarding engine, applies independent
-download/upload bandwidth buckets per app, and reports smoothed live traffic rates in the ongoing
-VPN notification. The current
+`VpnService` forwarding engine, applies download/upload bandwidth buckets globally, and reports
+smoothed live traffic rates in the ongoing VPN notification. The current
 forwarding kernel supports IPv4 only; IPv6 traffic is routed into the VPN and blocked to prevent it
 from bypassing the configured limits.
 
@@ -65,21 +64,14 @@ animated MONOLABS title and three blue loading dots. The mascot points toward a 
 card describing the free server trial, faster servers, and no payment. Tapping `CONTINUE` opens
 the home screen; the intro does not leave the launch screen automatically.
 
-While MONOLABS VPN is active, the menu's VPN DNS picker defaults to AdGuard DNS
-(`94.140.14.14`, `94.140.15.15`) for ad/tracker-domain filtering. Google Public DNS
-(`8.8.8.8`, `8.8.4.4`), Cloudflare (`1.1.1.1`, `1.0.0.1`), and Quad9
-(`9.9.9.9`, `149.112.112.112`) are optional alternatives; choosing one resolver profile replaces
-the other rather than mixing providers. Mullvad DNS is also available as a privacy-focused resolver.
-Google, Cloudflare, Quad9, and Mullvad do not provide general ad
-blocking. AdGuard can filter many app ad domains, but DNS filtering cannot reliably block YouTube
-ads or ads served from the same domains as app content. Apps that use their own encrypted DNS
-(DoH/DoT) may bypass filtering. Resolver selection affects domain lookups, not raw connection
-throughput or mobile radio signal, and does not bypass carrier billing or data-plan limits. See the
-[AdGuard DNS endpoint list](https://adguard-dns.io/kb/general/dns-providers/),
-[Control D free resolver documentation](https://docs.controld.com/docs/free-dns),
-[Cloudflare's resolver feature list](https://developers.cloudflare.com/1.1.1.1/ip-addresses/),
-[Quad9's service features](https://www.quad9.net/service/service-addresses-and-features), and
-[Mullvad's DNS shutdown notice](https://mullvad.net/en/blog/shutting-down-our-public-encrypted-dns-servers-and-sponsoring-quad9-instead).
+While MONOLABS VPN is active, the hidden global resolver set uses Cloudflare (`1.1.1.1`,
+`1.0.0.1`), Google Public DNS (`8.8.8.8`, `8.8.4.4`), and Quad9 (`9.9.9.9`,
+`149.112.112.112`). These addresses are not shown as selectable rows in IP Location. The bundled
+public DNS IP/country directory is sourced from [public-dns.info](https://public-dns.info/), while
+latency endpoint IPs are resolved at runtime over the non-VPN network. Apps using their own
+encrypted DNS (DoH/DoT) may bypass this resolver set. Resolver choice affects domain lookups, not
+raw connection throughput or mobile radio signal, and does not bypass carrier billing or data-plan
+limits.
 
 The Android VPN consent screen is shown before traffic is routed. The notification content title
 uses the selected test location; Android still controls its app attribution line and VPN key

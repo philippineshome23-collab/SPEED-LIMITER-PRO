@@ -426,7 +426,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var selectedLatencyTargetId by remember {
         mutableStateOf(uiPreferences.getString("selected_latency_target_id", "sg") ?: "sg")
     }
-    val selectedDnsProfile = MonolabsDnsServers.profile("cloudflare").id
+    val selectedDnsProfile = MonolabsDnsServers.profile("public-dns").id
     var showAllLatencyTargets by remember { mutableStateOf(true) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
     var cellularError by remember { mutableStateOf<String?>(null) }
@@ -636,11 +636,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     fun startVpn() {
         val downloadKbps = speedLimitKbps(download, downloadUnit)
         val uploadKbps = speedLimitKbps(upload, uploadUnit)
-        if (selectedPackages.isEmpty()) {
-            error = "Select at least one app first."
-            addLog(error.orEmpty())
-            return
-        }
         if (downloadKbps == null || uploadKbps == null) {
             error = "Enter download and upload limits greater than zero."
             addLog(error.orEmpty())
@@ -680,8 +675,8 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         }
         VpnServiceController.start(
             context = context,
-            scope = TargetScope.APPLICATIONS,
-            selectedPackages = selectedPackages.toList(),
+            scope = TargetScope.GLOBAL,
+            selectedPackages = emptyList(),
             targetDomains = emptyList(),
             domainsByPackage = emptyMap(),
             rule = rule,
@@ -714,8 +709,8 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         val dnsProfile = selectedDnsProfile
         pendingConfigId = VpnServiceController.update(
             context = context,
-            scope = TargetScope.APPLICATIONS,
-            selectedPackages = selectedPackages.toList(),
+            scope = TargetScope.GLOBAL,
+            selectedPackages = emptyList(),
             targetDomains = emptyList(),
             domainsByPackage = emptyMap(),
             rule = rule,
@@ -888,15 +883,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                         uploadUnit = it
                         saveLimit("upload_unit", it)
                     },
-                )
-            }
-            item {
-                Text(
-                    "${selectedPackages.size} apps included",
-                    color = SecondaryText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 )
             }
             item {
