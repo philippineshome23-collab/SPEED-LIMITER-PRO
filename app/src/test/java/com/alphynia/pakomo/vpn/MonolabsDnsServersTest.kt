@@ -15,7 +15,7 @@ class MonolabsDnsServersTest {
 
     @Test
     fun settingsProfilesExposeNamedResolvers() {
-        assertEquals(listOf("cloudflare", "google"), MonolabsDnsServers.forProfile("cloudflare"))
+        assertEquals(listOf("1.1.1.1", "1.0.0.1"), MonolabsDnsServers.forProfile("cloudflare"))
         assertEquals(listOf("8.8.8.8", "8.8.4.4"), MonolabsDnsServers.forProfile("google"))
         assertEquals(listOf("9.9.9.9", "149.112.112.112"), MonolabsDnsServers.forProfile("quad9"))
         assertEquals(listOf("94.140.14.14", "94.140.15.15"), MonolabsDnsServers.forProfile("adguard"))
