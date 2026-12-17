@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -255,8 +254,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var selectedPackages by remember {
         mutableStateOf(preferences.readSelectedPackages().toSet())
     }
-    var query by remember { mutableStateOf("") }
-    var showAllApps by remember { mutableStateOf(false) }
     val limitPreferences = remember {
         context.getSharedPreferences("monolabs_limits", android.content.Context.MODE_PRIVATE)
     }
@@ -419,11 +416,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     fun startVpn() {
         val downloadKbps = speedLimitKbps(download, downloadUnit)
         val uploadKbps = speedLimitKbps(upload, uploadUnit)
-        if (selectedPackages.isEmpty()) {
-            error = "Pumili muna ng kahit isang app."
-            addLog(error.orEmpty())
-            return
-        }
         if (downloadKbps == null || uploadKbps == null) {
             error = "Maglagay ng download at upload limit na higit sa zero."
             addLog(error.orEmpty())
@@ -458,8 +450,8 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         }
         VpnServiceController.start(
             context = context,
-            scope = TargetScope.APPLICATIONS,
-            selectedPackages = selectedPackages.toList(),
+            scope = TargetScope.GLOBAL,
+            selectedPackages = emptyList(),
             targetDomains = emptyList(),
             domainsByPackage = emptyMap(),
             rule = rule,
@@ -488,8 +480,8 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         )
         pendingConfigId = VpnServiceController.update(
             context = context,
-            scope = TargetScope.APPLICATIONS,
-            selectedPackages = selectedPackages.toList(),
+            scope = TargetScope.GLOBAL,
+            selectedPackages = emptyList(),
             targetDomains = emptyList(),
             domainsByPackage = emptyMap(),
             rule = rule,
@@ -565,12 +557,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         }
     }
 
-    val filteredApps = remember(apps, query) {
-        if (query.isBlank()) apps else apps.filter {
-            it.label.contains(query.trim(), ignoreCase = true)
-        }
-    }
-    val visibleApps = if (query.isBlank() && !showAllApps) filteredApps.take(5) else filteredApps
     val speedEditingEnabled = runtime.stage != EngineStage.STARTING
 
     Column(
@@ -632,74 +618,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                         saveLimit("upload_unit", it)
                     },
                 )
-            }
-            item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = {
-                        query = it
-                        showAllApps = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = !running,
-                    placeholder = { Text("Search installed apps", color = SecondaryText) },
-                    shape = RoundedCornerShape(28.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                )
-            }
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Selected Apps", color = PrimaryText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("${selectedPackages.size} selected", color = SecondaryText, fontSize = 12.sp)
-                }
-            }
-            if (visibleApps.isNotEmpty()) {
-                items(visibleApps, key = InstalledApp::packageName) { app ->
-                    AppRow(
-                        app = app,
-                        selected = app.packageName in selectedPackages,
-                        enabled = !running,
-                        download = download,
-                        downloadUnit = downloadUnit,
-                        upload = upload,
-                        uploadUnit = uploadUnit,
-                        onSelectedChange = { selected ->
-                            val updated = selectedPackages.toMutableSet().apply {
-                                if (selected) add(app.packageName) else remove(app.packageName)
-                            }
-                            selectedPackages = updated
-                            preferences.writeSelectedPackages(updated)
-                            apps = apps.map {
-                                if (it.packageName == app.packageName) it.copy(isSelected = selected) else it
-                            }
-                        },
-                    )
-                }
-            }
-            if (query.isBlank() && filteredApps.size > 5) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .border(1.dp, Cyan, RoundedCornerShape(24.dp))
-                            .clickable { showAllApps = !showAllApps }
-                            .padding(vertical = 13.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            if (showAllApps) "Show fewer apps" else "Show all apps",
-                            color = Cyan,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

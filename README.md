@@ -1,10 +1,9 @@
 # MONOLABS
 
-MONOLABS is an Android per-app network speed limiter. It routes selected apps through an
-on-device `VpnService` forwarding engine, applies independent download/upload bandwidth buckets
-per selected app, and reports live traffic rates in the ongoing VPN notification. The current
-forwarding kernel supports IPv4 only; IPv6 traffic is routed into the VPN and blocked to prevent it
-from bypassing the configured limits.
+MONOLABS is an Android global network speed limiter. It routes all device IPv4 traffic through an
+on-device `VpnService` forwarding engine, applies download/upload bandwidth buckets globally, and
+reports live traffic rates in the ongoing VPN notification. The current forwarding kernel supports
+IPv4 only; IPv6 traffic is routed into the VPN and blocked to prevent it from bypassing the limits.
 
 Download and upload limits (including their Mb/s or Kb/s units) can be changed while the VPN is
 running. MONOLABS hot-applies the new rule without rebuilding the VPN tunnel. The top menu also
@@ -25,7 +24,7 @@ The `Global Locations` page makes lightweight TCP latency checks to 38 public AW
 endpoints and 24 public Ookla/Leaseweb test servers: Makati, Philippines, plus locations across
 the Americas, Europe, Asia, Africa, and Oceania. It resolves and displays each
 tested IP at runtime and shows measured latency with blue (strongest), green, and red tiers. A new
-scan starts two seconds after the previous scan completes while the page is open; scans do not
+scan starts after the previous scan completes while the page is open; scans do not
 overlap. Choosing a row highlights a test target and labels
 the active VPN notification with that location; it does not route traffic through the test endpoint
 or boost cellular signal. These are public test endpoints, not MONOLABS VPN servers. The probes bind
@@ -49,23 +48,13 @@ animated MONOLABS title and three blue loading dots. The mascot points toward a 
 card describing the free server trial, faster servers, and no payment. Tapping `CONTINUE` opens
 the home screen; the intro does not leave the launch screen automatically.
 
-While MONOLABS VPN is active, selected apps use the shared IPv4 AdGuard DNS resolver
-(`94.140.14.14`) across every server profile for AdGuard's default ad/tracker filtering. The resolver
-is not region-specific, and the dashboard's direct latency probes to AWS and Ookla test endpoints
-bypass it. The app does not configure `1.1.1.1` as a MONOLABS VPN resolver. This is a classic DNS
-endpoint, separate
-from Android's system-wide Private DNS setting. Apps that use
-their own encrypted DNS (DoH/DoT) may bypass this filtering. Cloudflare Families and Quad9 provide
-malware/phishing and/or adult-content filtering, not general ad blocking; Mullvad's public DNS
-service was discontinued in November 2026, so none is used as an ad-filtering fallback. DNS
-filtering cannot remove every ad, especially ads served from the same domains as app content or
-embedded directly in video, and may affect app connectivity. It does not increase mobile radio
-signal or guarantee faster data, and does not bypass carrier billing or data-plan limits. See the
-[AdGuard DNS endpoint list](https://adguard-dns.io/kb/general/dns-providers/),
-[Control D free resolver documentation](https://docs.controld.com/docs/free-dns),
-[Cloudflare's resolver feature list](https://developers.cloudflare.com/1.1.1.1/ip-addresses/),
-[Quad9's service features](https://www.quad9.net/service/service-addresses-and-features), and
-[Mullvad's DNS shutdown notice](https://mullvad.net/en/blog/shutting-down-our-public-encrypted-dns-servers-and-sponsoring-quad9-instead).
+While MONOLABS VPN is active, global traffic uses the shared IPv4 public resolver set: Cloudflare
+(`1.1.1.1`, `1.0.0.1`), Google (`8.8.8.8`, `8.8.4.4`), and Quad9 (`9.9.9.9`,
+`149.112.112.112`). These resolver addresses are intentionally not repeated in each IP Location
+row. The IP/location probes resolve their endpoint IPs at runtime over the non-VPN network; the
+public DNS directory is documented at [public-dns.info](https://public-dns.info/). Apps using their
+own encrypted DNS (DoH/DoT) may bypass the VPN resolver set. DNS choice does not increase mobile
+radio signal, guarantee faster data, or bypass carrier billing and data-plan limits.
 
 The Android VPN consent screen is shown before traffic is routed. The notification content title
 uses the selected test location; Android still controls its app attribution line and VPN key

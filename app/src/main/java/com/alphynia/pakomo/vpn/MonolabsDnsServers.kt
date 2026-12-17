@@ -1,9 +1,15 @@
 package com.alphynia.pakomo.vpn
 
-/** Shared DNS resolver configured for every MONOLABS VPN server profile. */
+/** Shared public DNS resolvers configured for every MONOLABS global VPN profile. */
 internal object MonolabsDnsServers {
-    // AdGuard DNS is applied uniformly to all server profiles.
+    // These resolver addresses are kept out of the latency-location rows; the VPN applies them
+    // uniformly to global traffic. Public-DNS source: https://public-dns.info/
     val VPN_DNS_SERVERS = listOf(
-        "94.140.14.14",
+        "1.1.1.1",
+        "1.0.0.1",
+        "8.8.8.8",
+        "8.8.4.4",
+        "9.9.9.9",
+        "149.112.112.112",
     )
 }
