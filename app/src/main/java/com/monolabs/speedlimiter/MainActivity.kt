@@ -1514,7 +1514,7 @@ private fun ParentalGuardianPage(
     var pendingTheme by remember(blockTheme) { mutableStateOf(blockTheme) }
     var pendingMessage by remember(blockMessage) { mutableStateOf(blockMessage) }
     val visibleApps = installedApps
-        .filter { appSearch.isBlank() || app.label.contains(appSearch, true) || app.packageName.contains(appSearch, true) }
+        .filter { appSearch.isBlank() || it.label.contains(appSearch, true) || it.packageName.contains(appSearch, true) }
         .take(30)
 
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
