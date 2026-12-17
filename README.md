@@ -8,8 +8,9 @@ forwarding kernel supports IPv4 only; IPv6 traffic is routed into the VPN and bl
 from bypassing the configured limits.
 
 Download and upload limits (including their Mb/s or Kb/s units) can be changed while the VPN is
-running. MONOLABS hot-applies the new rule without rebuilding the VPN tunnel. The top menu also
-contains per-app traffic totals, a chart view, and CSV export. These usage reports show traffic
+running. MONOLABS hot-applies the new rule without rebuilding the VPN tunnel. The top menu contains navigation to usage, speed testing, connection logs, and app updates. IP
+Locations is available in the bottom navigation, while the adjacent 3D-style VIP button opens the
+public-server access panel. These usage reports show traffic
 attributed by MONOLABS during the current VPN session; they are not historical device-wide usage
 reports.
 
@@ -58,6 +59,19 @@ and marks it as `LAST SUCCESSFUL PING`. Selecting a verified location highlights
 the test target and labels the active VPN notification; selection does not automatically advance to
 another location or route traffic through the endpoint. These are latency-test targets, not VPN exit
 servers.
+
+### Public Server access
+
+The VIP button beside MENU opens an English 3D-style **PUBLIC SERVER / HIGH-SPEED / FREE ACCESS**
+panel with ten verified public test locations. The panel intentionally does not show live latency;
+latency and the resolved IP are measured only after activation in IP Locations. `GET FREE` rotates
+to a different catalog location on each activation, selects it in IP Locations, and displays the
+active public-access card above the circular Start button when the user returns Home.
+
+Each free activation lasts 30 days and expires at 11:29 PM local time on the expiry date. When the
+pass expires, its public location is removed from the available IP Location rows and the saved
+access state is cleared. These are public latency-test endpoints, not paid VPN exit servers, and
+selection does not claim to change the user's public IP or cellular signal.
 
 On app launch, MONOLABS shows a dark branded onboarding screen with the cyan-lit anime mascot,
 animated MONOLABS title and three blue loading dots. The mascot points toward a styled feature

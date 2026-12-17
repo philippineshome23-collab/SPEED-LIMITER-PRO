@@ -103,6 +103,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
 import java.util.Locale
+import java.util.Calendar
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -426,6 +427,10 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var selectedLatencyTargetId by remember {
         mutableStateOf(uiPreferences.getString("selected_latency_target_id", "sg") ?: "sg")
     }
+    var publicServerDialogVisible by remember { mutableStateOf(false) }
+    var publicServerId by remember { mutableStateOf(uiPreferences.getString("public_server_id", null)) }
+    var publicServerExpiryMs by remember { mutableStateOf(uiPreferences.getLong("public_server_expiry_ms", 0L)) }
+    var publicServerRotation by remember { mutableStateOf(uiPreferences.getInt("public_server_rotation", 0)) }
     val selectedDnsProfile = MonolabsDnsServers.profile("public-dns").id
     var showAllLatencyTargets by remember { mutableStateOf(true) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
@@ -450,9 +455,30 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     val running = runtime.stage == EngineStage.FORWARDING ||
         runtime.stage == EngineStage.STARTING
-    // Keep only verified public probe endpoints in the server dashboard. Catalog-only locations
-    // without a tested hostname are not active servers and should not be shown as working.
-    val availableRegionalTargets = REGIONAL_LATENCY_TARGETS.filter { it.hostname != null }
+    // Keep only verified probe endpoints. Ten catalog entries are reserved for rotating free
+    // public access; they become visible in IP Locations only while the selected pass is active.
+    val verifiedRegionalTargets = REGIONAL_LATENCY_TARGETS.filter { it.hostname != null }
+    val publicServerTargets = remember(verifiedRegionalTargets) {
+        listOf("us", "ph-manila3", "hk", "id", "au", "jp", "de", "uk", "ca", "br")
+            .mapNotNull { id -> verifiedRegionalTargets.firstOrNull { it.id == id } }
+    }
+    val publicAccessValid = publicServerId != null && publicServerExpiryMs > System.currentTimeMillis()
+    LaunchedEffect(publicServerExpiryMs) {
+        val remaining = publicServerExpiryMs - System.currentTimeMillis()
+        if (remaining > 0L) {
+            delay(remaining)
+            publicServerId = null
+            publicServerExpiryMs = 0L
+            uiPreferences.edit().remove("public_server_id").remove("public_server_expiry_ms").apply()
+        }
+    }
+    val availableRegionalTargets = if (publicAccessValid) {
+        verifiedRegionalTargets.filter { target ->
+            target.id !in publicServerTargets.map { it.id } || target.id == publicServerId
+        }
+    } else {
+        verifiedRegionalTargets.filter { target -> target.id !in publicServerTargets.map { it.id } }
+    }
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val usageRows = remember(usageTotals, appLabels) { summarizeAppTraffic(usageTotals, appLabels) }
     val usageTotalBytes = usageRows.sumOf(AppTrafficUsage::totalBytes)
@@ -631,6 +657,36 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         } finally {
             speedTestRunning = false
         }
+    }
+
+    fun activatePublicServer() {
+        if (publicServerTargets.isEmpty()) return
+        val nextIndex = (publicServerRotation % publicServerTargets.size).also {
+            publicServerRotation = (it + 1) % publicServerTargets.size
+        }
+        val target = publicServerTargets[nextIndex]
+        val expiry = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 30)
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 29)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        publicServerId = target.id
+        publicServerExpiryMs = expiry
+        selectedLatencyTargetId = target.id
+        uiPreferences.edit()
+            .putString("public_server_id", target.id)
+            .putLong("public_server_expiry_ms", expiry)
+            .putInt("public_server_rotation", publicServerRotation)
+            .putString("selected_latency_target_id", target.id)
+            .putString("notification_location_label", "${target.flag} ${target.city}, ${target.country}")
+            .apply()
+        publicServerDialogVisible = false
+        page = MonoLabsPage.REGIONAL_LATENCY_DASHBOARD
+        regionalLatencyResults = emptyMap()
+        regionalLatencyRefreshToken += 1
+        addLog("Free public server activated: ${target.city}, ${target.country}")
     }
 
     fun startVpn() {
@@ -815,14 +871,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 uploadRate = runtime.stats.uploadBytesPerSecond,
                 downloadRate = runtime.stats.downloadBytesPerSecond,
                 onPageChange = { page = it },
-                onExportCsv = { csvExporter.launch("monolabs-usage.csv") },
-                onRefresh = ::refreshConnection,
-                darkMode = darkMode,
-                onToggleDarkMode = {
-                    val enabled = !darkMode
-                    darkMode = enabled
-                    uiPreferences.edit().putBoolean("dark_mode", enabled).apply()
-                },
+                onPublicServer = { publicServerDialogVisible = true },
                 onClearLogs = { connectionLogs.clear() },
                 onUpdateApp = {
                     appUpdateProgress = 1
@@ -892,6 +941,12 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                             error ?: runtime.message.orEmpty(),
                             color = Color(0xFFFF7777),
                             fontSize = 13.sp,
+                        )
+                    }
+                    if (publicAccessValid) {
+                        PublicAccessCard(
+                            target = publicServerTargets.firstOrNull { it.id == publicServerId },
+                            expiryMs = publicServerExpiryMs,
                         )
                     }
                     Box(
@@ -1098,6 +1153,13 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             onNavigate = { page = it },
         )
     }
+    if (publicServerDialogVisible) {
+        PublicServerDialog(
+            targets = publicServerTargets,
+            onDismiss = { publicServerDialogVisible = false },
+            onGetFree = ::activatePublicServer,
+        )
+    }
     if (showMlabDataConsent) {
         AlertDialog(
             onDismissRequest = { showMlabDataConsent = false },
@@ -1199,15 +1261,87 @@ private fun BottomNavigationItem(
     }
 }
 
+
+@Composable
+private fun PublicAccessCard(
+    target: RegionalLatencyTarget?,
+    expiryMs: Long,
+) {
+    val expiryText = remember(expiryMs) {
+        java.text.SimpleDateFormat("MMM d, yyyy · h:mm a", Locale.US).format(java.util.Date(expiryMs))
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF123F46), Color(0xFF1D252A))))
+            .border(1.dp, Color(0xFF3BD8E5), RoundedCornerShape(15.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("PUBLIC ACCESS ACTIVE", color = Color(0xFF73F2FF), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+            Text(target?.let { "${it.flag} ${it.city}, ${it.country}" } ?: "Public location", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Expires $expiryText", color = Color(0xFFB7C6C9), fontSize = 10.sp)
+        }
+        Text("30 DAYS", color = Color(0xFFFFE082), fontSize = 10.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun PublicServerDialog(
+    targets: List<RegionalLatencyTarget>,
+    onDismiss: () -> Unit,
+    onGetFree: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.Transparent,
+        title = null,
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().shadow(18.dp, RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF174D58), Color(0xFF0D2027))))
+                    .border(2.dp, Color(0xFF63EAF6), RoundedCornerShape(24.dp)).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("PUBLIC SERVER", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
+                Text("HIGH-SPEED", color = Color(0xFF73F2FF), fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
+                Text("FREE ACCESS", color = Color(0xFFFFE082), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Choose a public location. Live latency is shown only after activation in IP Locations.", color = Color(0xFFD0E5E8), fontSize = 11.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    targets.forEachIndexed { index, target ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("${index + 1}", color = Color(0xFF8EF7FF), fontSize = 10.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(22.dp))
+                            Text("${target.flag} ${target.city}, ${target.country}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Text("Each GET FREE activation rotates to a different location and expires after 30 days at 11:29 PM.", color = Color(0xFFB7C6C9), fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("CLOSE", color = Color.White) }
+                    Box(
+                        modifier = Modifier.weight(1f).shadow(8.dp, RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF58F1FF), Color(0xFF087985))))
+                            .clickable(onClick = onGetFree).padding(vertical = 11.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("GET FREE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = .8.sp) }
+                }
+            }
+        },
+        confirmButton = {},
+    )
+}
+
 @Composable
 private fun Header(
     uploadRate: Long,
     downloadRate: Long,
     onPageChange: (MonoLabsPage) -> Unit,
-    onExportCsv: () -> Unit,
-    onRefresh: () -> Unit,
-    darkMode: Boolean,
-    onToggleDarkMode: () -> Unit,
+    onPublicServer: () -> Unit,
     onClearLogs: () -> Unit,
     onUpdateApp: () -> Unit,
 ) {
@@ -1224,84 +1358,50 @@ private fun Header(
             Text("MONOLABS", color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Bold)
             Text("SPEED LIMITER PRO", color = SecondaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
         }
-        Box {
-            Row(
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(if (menuExpanded) Color(0xFF17363C) else Card)
-                    .border(1.dp, if (menuExpanded) Cyan else Color(0xFF414141), RoundedCornerShape(15.dp))
-                    .clickable { menuExpanded = true }
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .shadow(8.dp, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1A7280), Color(0xFF073038))))
+                    .border(1.dp, Color(0xFF5DEBFA), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onPublicServer)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
             ) {
-                Text("MENU", color = if (menuExpanded) Cyan else PrimaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                Spacer(Modifier.width(5.dp))
-                Text("⋮", color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("VIP", color = Color(0xFFFFE082), fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    Text("SERVER", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
             }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text("MONOLABS Home") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.HOME)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("App Data Usage") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.APP_USAGE)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Speed Test") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.SPEED_TEST)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Connection Logs") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.LOGS)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Clear Logs") },
-                    onClick = {
-                        onClearLogs()
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("UPDATE APP") },
-                    onClick = {
-                        onUpdateApp()
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Refresh Connection") },
-                    onClick = {
-                        onRefresh()
-                        menuExpanded = false
-                    },
-                )
+            Box {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(if (menuExpanded) Color(0xFF17363C) else Card)
+                        .border(1.dp, if (menuExpanded) Cyan else Color(0xFF414141), RoundedCornerShape(15.dp))
+                        .clickable { menuExpanded = true }
+                        .padding(horizontal = 11.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("MENU", color = if (menuExpanded) Cyan else PrimaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                    Spacer(Modifier.width(5.dp))
+                    Text("⋮", color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp)
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(text = { Text("MONOLABS Home") }, onClick = { onPageChange(MonoLabsPage.HOME); menuExpanded = false })
+                    DropdownMenuItem(text = { Text("App Data Usage") }, onClick = { onPageChange(MonoLabsPage.APP_USAGE); menuExpanded = false })
+                    DropdownMenuItem(text = { Text("Speed Test") }, onClick = { onPageChange(MonoLabsPage.SPEED_TEST); menuExpanded = false })
+                    DropdownMenuItem(text = { Text("Connection Logs") }, onClick = { onPageChange(MonoLabsPage.LOGS); menuExpanded = false })
+                    DropdownMenuItem(text = { Text("Clear Logs") }, onClick = { onClearLogs(); menuExpanded = false })
+                    DropdownMenuItem(text = { Text("Update App") }, onClick = { onUpdateApp(); menuExpanded = false })
+                }
             }
         }
     }
     Spacer(Modifier.height(14.dp))
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Card)
-            .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(18.dp))
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card)
+            .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         CurrentRate("DOWNLOAD", downloadRate, Cyan)
@@ -1480,6 +1580,7 @@ private fun CellularStatusPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("CELLULAR STATUS", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("REAL-TIME RADIO AND NETWORK TELEMETRY", color = SecondaryText, fontSize = 9.sp, letterSpacing = 0.9.sp)
         if (!permissionGranted) {
             Box(
                 modifier = Modifier
@@ -1496,6 +1597,14 @@ private fun CellularStatusPage(
             StatusLine("SIM / carrier", status.carrier)
             StatusLine("Network", status.networkType)
             StatusLine("Signal", status.signalDbm?.let { "$it dBm" } ?: "Unavailable")
+            StatusLine("Signal quality", status.signalDbm?.let { dbm ->
+                when {
+                    dbm >= -85 -> "Excellent"
+                    dbm >= -100 -> "Good"
+                    dbm >= -115 -> "Weak"
+                    else -> "Very weak"
+                }
+            } ?: "Unavailable")
             StatusLine("Connection", status.connection)
             if (error != null) Text(error, color = Color(0xFFFF7777))
         }
