@@ -180,7 +180,11 @@ class FaultMatcher(
         ): FaultMatcher {
             if (!fault.enabled) return INACTIVE
             return when (scope) {
-                TargetScope.GLOBAL -> FaultMatcher(true, emptySet(), emptyMap(), null)
+                TargetScope.GLOBAL -> {
+                    val configured = (addressDomains + fault.addressTargets).distinct()
+                    if (configured.isEmpty()) FaultMatcher(true, emptySet(), emptyMap(), null)
+                    else FaultMatcher(false, emptySet(), emptyMap(), DomainRoutingPolicy(configured))
+                }
 
                 TargetScope.APPLICATIONS -> {
                     val wholeApps = mutableSetOf<String>()

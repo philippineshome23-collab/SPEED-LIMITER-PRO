@@ -87,9 +87,13 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.alphynia.pakomo.R
+import com.alphynia.pakomo.core.model.BlackoutMode
 import com.alphynia.pakomo.core.model.EngineStage
 import com.alphynia.pakomo.core.model.InstalledApp
 import com.alphynia.pakomo.core.model.NetworkRule
+import com.alphynia.pakomo.core.model.SpecialFault
+import com.alphynia.pakomo.core.model.SpecialFaultConfig
+import com.alphynia.pakomo.core.model.SpecialFaultType
 import com.alphynia.pakomo.core.model.TargetScope
 import com.alphynia.pakomo.data.InstalledAppCatalog
 import com.alphynia.pakomo.data.PakomoPreferences
@@ -109,6 +113,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 
 private object MonoLabsUi {
     var darkMode by mutableStateOf(true)
@@ -427,7 +432,10 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var selectedDnsProfile by remember {
         mutableStateOf(uiPreferences.getString("dns_profile", "public-dns") ?: "public-dns")
     }
-    var showAllLatencyTargets by remember { mutableStateOf(true) }
+    var guardianWebsites by remember { mutableStateOf(readStringList(uiPreferences, "guardian_websites")) }
+    var guardianBlockedPackages by remember { mutableStateOf(readStringSet(uiPreferences, "guardian_blocked_packages")) }
+    var guardianBlockTheme by remember { mutableStateOf(uiPreferences.getString("guardian_block_theme", "white") ?: "white") }
+    var guardianBlockMessage by remember { mutableStateOf(uiPreferences.getString("guardian_block_message", "404 NOT FOUND") ?: "404 NOT FOUND") }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
     var cellularError by remember { mutableStateOf<String?>(null) }
     SideEffect { MonoLabsUi.darkMode = darkMode }
@@ -682,9 +690,25 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         error = null
         limitsDirty = false
         networkStatus = readNetworkStatus(context)
-        val deadServer = false
+        val guardianApps = guardianBlockedPackages.toList()
+        val guardianSites = guardianWebsites
+        val guardianAppMode = guardianApps.isNotEmpty()
+        val vpnScope = if (guardianAppMode) TargetScope.APPLICATIONS else TargetScope.GLOBAL
+        val deadServer = guardianAppMode
         val dnsProfile = selectedDnsProfile
         addLog("Connecting. $networkStatus")
+        val guardianFaults = if (guardianSites.isEmpty()) {
+            SpecialFaultConfig()
+        } else {
+            SpecialFaultConfig(
+                networkBlackout = SpecialFault(
+                    type = SpecialFaultType.NETWORK_BLACKOUT,
+                    enabled = true,
+                    blackoutMode = BlackoutMode.IMMEDIATE,
+                    addressTargets = guardianSites,
+                ),
+            )
+        }
         val rule = NetworkRule(
             id = "monolabs-user-limit",
             name = "MONOLABS",
@@ -694,6 +718,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             downloadKbps = downloadKbps,
             uploadKbps = uploadKbps,
             isSystem = false,
+            specialFaults = guardianFaults,
         )
         val selectedTarget = availableRegionalTargets.firstOrNull { it.id == selectedLatencyTargetId }
         if (selectedTarget != null) {
@@ -712,9 +737,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         }
         VpnServiceController.start(
             context = context,
-            scope = TargetScope.GLOBAL,
-            selectedPackages = emptyList(),
-            targetDomains = emptyList(),
+            scope = vpnScope,
+            selectedPackages = guardianApps,
+            targetDomains = guardianSites,
             domainsByPackage = emptyMap(),
             rule = rule,
             deadServer = deadServer,
@@ -742,15 +767,26 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             uploadKbps = uploadKbps,
             isSystem = false,
         )
-        val deadServer = false
+        val guardianApps = guardianBlockedPackages.toList()
+        val guardianSites = guardianWebsites
+        val guardianAppMode = guardianApps.isNotEmpty()
+        val guardianFaults = if (guardianSites.isEmpty()) SpecialFaultConfig() else SpecialFaultConfig(
+            networkBlackout = SpecialFault(
+                type = SpecialFaultType.NETWORK_BLACKOUT,
+                enabled = true,
+                blackoutMode = BlackoutMode.IMMEDIATE,
+                addressTargets = guardianSites,
+            ),
+        )
+        val deadServer = guardianAppMode
         val dnsProfile = selectedDnsProfile
         pendingConfigId = VpnServiceController.update(
             context = context,
-            scope = TargetScope.GLOBAL,
-            selectedPackages = emptyList(),
-            targetDomains = emptyList(),
+            scope = if (guardianAppMode) TargetScope.APPLICATIONS else TargetScope.GLOBAL,
+            selectedPackages = guardianApps,
+            targetDomains = guardianSites,
             domainsByPackage = emptyMap(),
-            rule = rule,
+            rule = rule.copy(specialFaults = guardianFaults),
             deadServer = deadServer,
             dnsProfile = dnsProfile,
         )
@@ -1131,6 +1167,11 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 SettingsPage(
                     backgroundTheme = backgroundTheme,
                     selectedDnsProfile = selectedDnsProfile,
+                    guardianWebsites = guardianWebsites,
+                    guardianBlockedPackages = guardianBlockedPackages,
+                    guardianBlockTheme = guardianBlockTheme,
+                    guardianBlockMessage = guardianBlockMessage,
+                    installedApps = apps,
                     updateStatus = appUpdateStatus,
                     updateProgress = appUpdateProgress,
                     onThemeSelected = { theme ->
@@ -1148,11 +1189,29 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                         if (running) limitsDirty = true
                         addLog("DNS profile changed: ${MonolabsDnsServers.profile(profileId).label}")
                     },
+                    onGuardianChanged = { websites, packages, theme, message ->
+                        guardianWebsites = websites
+                        guardianBlockedPackages = packages
+                        guardianBlockTheme = theme
+                        guardianBlockMessage = message
+                        uiPreferences.edit()
+                            .putString("guardian_websites", encodeStringList(websites))
+                            .putStringSet("guardian_blocked_packages", packages)
+                            .putString("guardian_block_theme", theme)
+                            .putString("guardian_block_message", message)
+                            .apply()
+                        addLog("Parental Guardian updated · ${websites.size} websites · ${packages.size} apps")
+                        if (running) startVpn()
+                    },
                     onClearAppData = {
                         uiPreferences.edit().clear().apply()
                         publicServerId = null
                         publicServerExpiryMs = 0L
                         selectedDnsProfile = "public-dns"
+                        guardianWebsites = emptyList()
+                        guardianBlockedPackages = emptySet()
+                        guardianBlockTheme = "white"
+                        guardianBlockMessage = "404 NOT FOUND"
                         backgroundTheme = "default"
                         darkMode = true
                         addLog("App settings cleared")
@@ -1316,6 +1375,21 @@ private fun BottomNavigationItem(
 
 
 
+private fun normalizeGuardianWebsite(value: String): String? = runCatching {
+    val raw = value.trim().lowercase().removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore('?').trimEnd('.')
+    raw.takeIf { it.contains('.') && !it.contains(' ') && it.length <= 253 }
+}.getOrNull()
+
+private fun readStringList(preferences: android.content.SharedPreferences, key: String): List<String> = runCatching {
+    val array = JSONArray(preferences.getString(key, "[]") ?: "[]")
+    List(array.length()) { array.getString(it) }
+}.getOrDefault(emptyList())
+
+private fun encodeStringList(values: List<String>): String = JSONArray(values).toString()
+
+private fun readStringSet(preferences: android.content.SharedPreferences, key: String): Set<String> =
+    preferences.getStringSet(key, emptySet()).orEmpty()
+
 private fun backgroundBrush(theme: String): Brush = when (theme) {
     "basic" -> Brush.verticalGradient(listOf(Color(0xFFEAF5F7), Color(0xFFF7FAFB), Color(0xFFDDECEF)))
     "classic" -> Brush.verticalGradient(listOf(Color(0xFF071E26), Color(0xFF102F38), Color(0xFF071217)))
@@ -1326,10 +1400,16 @@ private fun backgroundBrush(theme: String): Brush = when (theme) {
 private fun SettingsPage(
     backgroundTheme: String,
     selectedDnsProfile: String,
+    guardianWebsites: List<String>,
+    guardianBlockedPackages: Set<String>,
+    guardianBlockTheme: String,
+    guardianBlockMessage: String,
+    installedApps: List<InstalledApp>,
     updateStatus: String?,
     updateProgress: Int?,
     onThemeSelected: (String) -> Unit,
     onDnsSelected: (String) -> Unit,
+    onGuardianChanged: (List<String>, Set<String>, String, String) -> Unit,
     onClearAppData: () -> Unit,
     onUpdateApp: () -> Unit,
     onBack: () -> Unit,
@@ -1345,7 +1425,17 @@ private fun SettingsPage(
             TextButton(onClick = { if (section == null) onBack() else section = null }) {
                 Text("‹ BACK", color = Cyan, fontWeight = FontWeight.Bold)
             }
-            Text(if (section == "theme") "BACKGROUND THEME" else if (section == "dns") "DNS PROVIDER" else "SETTINGS", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            Text(
+                when (section) {
+                    "theme" -> "BACKGROUND THEME"
+                    "dns" -> "DNS PROVIDER"
+                    "guardian" -> "PARENTAL GUARDIAN"
+                    else -> "SETTINGS"
+                },
+                color = Cyan,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Black,
+            )
         }
         if (section == null) {
             Text("Customize MONOLABS appearance and network preferences.", color = SecondaryText, fontSize = 11.sp)
@@ -1355,6 +1445,11 @@ private fun SettingsPage(
                 profileOptions.firstOrNull { it.id == selectedDnsProfile }?.label ?: "Public DNS",
                 "◉",
             ) { section = "dns" }
+            SettingsActionCard(
+                "PARENTAL GUARDIAN",
+                "${guardianWebsites.size} websites · ${guardianBlockedPackages.size} blocked apps",
+                "⌁",
+            ) { section = "guardian" }
             SettingsActionCard("CLEAR APP DATA", "Clear MONOLABS preferences and public access state", "⌫") { confirmClear = true }
             SettingsActionCard("UPDATE APP", "Download and install the newest signed APK", "↻") { onUpdateApp() }
             updateStatus?.let { Text(it, color = if (it.startsWith("Update failed")) Color(0xFFFF7777) else SecondaryText, fontSize = 11.sp) }
@@ -1370,7 +1465,7 @@ private fun SettingsPage(
                 onThemeSelected(pendingTheme)
                 section = null
             }
-        } else {
+        } else if (section == "dns") {
             Text("Select one resolver profile, then press CONFIRM.", color = SecondaryText, fontSize = 11.sp)
             profileOptions.forEach { profile ->
                 SettingsChoiceRow(profile.label, profile.description, pendingDns == profile.id) { pendingDns = profile.id }
@@ -1379,6 +1474,15 @@ private fun SettingsPage(
                 onDnsSelected(pendingDns)
                 section = null
             }
+        } else {
+            ParentalGuardianPage(
+                websites = guardianWebsites,
+                blockedPackages = guardianBlockedPackages,
+                blockTheme = guardianBlockTheme,
+                blockMessage = guardianBlockMessage,
+                installedApps = installedApps,
+                onSave = onGuardianChanged,
+            )
         }
     }
     if (confirmClear) {
@@ -1391,6 +1495,91 @@ private fun SettingsPage(
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("CANCEL") } },
         )
+    }
+}
+
+@Composable
+private fun ParentalGuardianPage(
+    websites: List<String>,
+    blockedPackages: Set<String>,
+    blockTheme: String,
+    blockMessage: String,
+    installedApps: List<InstalledApp>,
+    onSave: (List<String>, Set<String>, String, String) -> Unit,
+) {
+    var websiteInput by remember { mutableStateOf("") }
+    var appSearch by remember { mutableStateOf("") }
+    var pendingWebsites by remember(websites) { mutableStateOf(websites) }
+    var pendingPackages by remember(blockedPackages) { mutableStateOf(blockedPackages) }
+    var pendingTheme by remember(blockTheme) { mutableStateOf(blockTheme) }
+    var pendingMessage by remember(blockMessage) { mutableStateOf(blockMessage) }
+    val visibleApps = installedApps
+        .filter { appSearch.isBlank() || app.label.contains(appSearch, true) || app.packageName.contains(appSearch, true) }
+        .take(30)
+
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text("Block websites and apps on this device. Changes are saved automatically when you press SAVE.", color = SecondaryText, fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            OutlinedTextField(
+                value = websiteInput,
+                onValueChange = { websiteInput = it },
+                modifier = Modifier.weight(1f),
+                label = { Text("ENTER WEBSITE LINK") },
+                singleLine = true,
+            )
+            Box(
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Cyan).clickable {
+                    val host = normalizeGuardianWebsite(websiteInput)
+                    if (host != null && host !in pendingWebsites) pendingWebsites = pendingWebsites + host
+                    websiteInput = ""
+                }.padding(horizontal = 11.dp, vertical = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("CONFIRM", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black) }
+        }
+        if (pendingWebsites.isNotEmpty()) {
+            Text("BLOCKED WEBSITES", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Black)
+            pendingWebsites.forEach { site ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(Card).padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(site, color = PrimaryText, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { pendingWebsites = pendingWebsites - site }) { Text("DELETE", color = Color(0xFFFF7777), fontSize = 10.sp) }
+                }
+            }
+        }
+        Text("APP BLOCKER", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Black)
+        OutlinedTextField(
+            value = appSearch,
+            onValueChange = { appSearch = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("SEARCH INSTALLED APPS") },
+            singleLine = true,
+        )
+        visibleApps.forEach { app ->
+            val blocked = app.packageName in pendingPackages
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(if (blocked) Color(0xFF3B2025) else Card).padding(horizontal = 11.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(app.label, color = PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(app.packageName, color = SecondaryText, fontSize = 9.sp)
+                }
+                TextButton(onClick = {
+                    pendingPackages = if (blocked) pendingPackages - app.packageName else pendingPackages + app.packageName
+                }) { Text(if (blocked) "UNBLOCK" else "BLOCK", color = if (blocked) Color(0xFFFF9A9A) else Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+        Text("BLOCKED PAGE CUSTOMIZE", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Black)
+        Text("Blocked websites show a local failed-connection page when supported by the destination. HTTPS pages cannot be replaced without certificate interception.", color = SecondaryText, fontSize = 10.sp)
+        OutlinedTextField(value = pendingMessage, onValueChange = { pendingMessage = it }, modifier = Modifier.fillMaxWidth(), label = { Text("404 MESSAGE") }, singleLine = true)
+        listOf("white" to "White background / black text", "black" to "Black background / white text", "blue" to "Blue background / white text").forEach { (id, label) ->
+            SettingsChoiceRow(label, "Blocked page theme", pendingTheme == id) { pendingTheme = id }
+        }
+        SettingsSaveButton(label = "SAVE") {
+            onSave(pendingWebsites, pendingPackages, pendingTheme, pendingMessage.ifBlank { "404 NOT FOUND" })
+        }
     }
 }
 
