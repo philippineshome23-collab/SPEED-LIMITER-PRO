@@ -52,6 +52,54 @@ internal object MonolabsDnsServers {
             servers = ADGUARD,
             description = "Public resolver with ad-blocking support · 94.140.14.14 / 94.140.15.15",
         ),
+        MonolabsDnsProfile(
+            id = "opendns",
+            label = "OpenDNS",
+            servers = listOf("208.67.222.222", "208.67.220.220"),
+            description = "Filtering and reliability options · 208.67.222.222 / 208.67.220.220",
+        ),
+        MonolabsDnsProfile(
+            id = "dns-sb",
+            label = "DNS.SB",
+            servers = listOf("185.222.222.222", "45.11.45.11"),
+            description = "Public resolver option · 185.222.222.222 / 45.11.45.11",
+        ),
+        MonolabsDnsProfile(
+            id = "yandex",
+            label = "Yandex DNS",
+            servers = listOf("77.88.8.8", "77.88.8.1"),
+            description = "Public resolver option · 77.88.8.8 / 77.88.8.1",
+        ),
+        MonolabsDnsProfile(
+            id = "control-d",
+            label = "Control D",
+            servers = listOf("76.76.2.0"),
+            description = "Public resolver option · 76.76.2.0",
+        ),
+        MonolabsDnsProfile(
+            id = "dns0",
+            label = "dns0.eu",
+            servers = listOf("193.110.81.0", "185.253.5.0"),
+            description = "European privacy and security resolver · 193.110.81.0 / 185.253.5.0",
+        ),
+        MonolabsDnsProfile(
+            id = "dns-watch-germany",
+            label = "DNS.Watch · Germany",
+            servers = listOf("84.200.69.80", "84.200.70.40"),
+            description = "Germany-based public resolver · 84.200.69.80 / 84.200.70.40",
+        ),
+        MonolabsDnsProfile(
+            id = "nextdns",
+            label = "NextDNS",
+            servers = listOf("45.90.28.0", "5.182.208.0"),
+            description = "Customizable filtering examples · 45.90.28.0 / 5.182.208.0",
+        ),
+        MonolabsDnsProfile(
+            id = "adguard-family",
+            label = "AdGuard Family",
+            servers = listOf("94.140.14.15", "94.140.15.16"),
+            description = "Family-protection resolver · 94.140.14.15 / 94.140.15.16",
+        ),
     )
 
     fun forProfile(profile: String): List<String> = profile(profile).servers

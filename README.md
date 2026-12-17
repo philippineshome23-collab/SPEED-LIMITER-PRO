@@ -48,6 +48,14 @@ actions. CONTINUE opens the latency dashboard, which includes Excellent Performa
 (slow server response, separate from the speed limiter), and Ultra Speed Latency using
 `one.one.one.one`.
 
+The bottom navigation includes a 3D-styled Settings page. Background Theme offers Default, Basic,
+and Classic 3D choices with one green radio selection and SAVE. DNS Provider offers connected
+VPN resolver profiles including Cloudflare, Google, Quad9, AdGuard, OpenDNS, DNS.SB, Yandex DNS,
+Control D, dns0.eu, DNS.Watch Germany, NextDNS, and AdGuard Family; selecting and confirming a
+profile applies it to the VPN without changing the app package. Clear App Data removes MONOLABS
+preferences and public-server access but does not uninstall the app. Update App downloads the
+latest signed APK with visible progress and opens Android's installer confirmation.
+
 All verified latency-test locations are available without ads or locks. The dashboard shows one flat
 location list and a Waiting-for-test state when no measurement is available. Verified endpoint rows
 show their measured latency in milliseconds and signal bars derived from that latency. These are TCP
