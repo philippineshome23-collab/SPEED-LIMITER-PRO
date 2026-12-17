@@ -102,7 +102,6 @@ import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
-import java.util.Calendar
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
@@ -433,6 +432,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var publicServerId by remember { mutableStateOf(uiPreferences.getString("public_server_id", null)) }
     var publicServerExpiryMs by remember { mutableStateOf(uiPreferences.getLong("public_server_expiry_ms", 0L)) }
     var publicServerRotation by remember { mutableStateOf(uiPreferences.getInt("public_server_rotation", 0)) }
+    var publicAccessClockMs by remember { mutableStateOf(System.currentTimeMillis()) }
     var selectedDnsProfile by remember {
         mutableStateOf(uiPreferences.getString("dns_profile", "public-dns") ?: "public-dns")
     }
@@ -464,7 +464,14 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         listOf("us", "ph-manila3", "hk", "id", "au", "jp", "de", "uk", "ca", "br")
             .mapNotNull { id -> verifiedRegionalTargets.firstOrNull { it.id == id } }
     }
-    val publicAccessValid = publicServerId != null && publicServerExpiryMs > System.currentTimeMillis()
+    val publicAccessValid = publicServerId != null && publicServerExpiryMs > publicAccessClockMs
+    LaunchedEffect(publicServerExpiryMs) {
+        if (publicServerExpiryMs > 0L) {
+            val remainingMs = publicServerExpiryMs - System.currentTimeMillis()
+            if (remainingMs > 0L) delay(remainingMs)
+            publicAccessClockMs = System.currentTimeMillis()
+        }
+    }
     // IP Locations uses the complete verified catalog; DNS profiles belong only in Settings.
     val availableRegionalTargets = verifiedRegionalTargets
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
@@ -653,13 +660,8 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             publicServerRotation = (it + 1) % publicServerTargets.size
         }
         val target = publicServerTargets[nextIndex]
-        val expiry = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, 30)
-            set(Calendar.HOUR_OF_DAY, 23)
-            set(Calendar.MINUTE, 29)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+        val expiry = System.currentTimeMillis() + 30L * 24L * 60L * 60L * 1_000L
+        publicAccessClockMs = System.currentTimeMillis()
         publicServerId = target.id
         publicServerExpiryMs = expiry
         selectedLatencyTargetId = target.id
@@ -858,7 +860,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 downloadRate = runtime.stats.downloadBytesPerSecond,
                 onPageChange = { page = it },
                 onPublicServer = { publicServerDialogVisible = true },
-                showPublicServer = !publicAccessValid,
+                showPublicServer = page == MonoLabsPage.HOME && !publicAccessValid,
                 onClearLogs = { connectionLogs.clear() },
                 onUpdateApp = {
                     appUpdateProgress = 1
@@ -1067,6 +1069,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     lastUpdatedAtMs = regionalLatencyLastUpdatedMs,
                     googlePingMessage = googlePingMessage,
                     selectedTargetId = selectedLatencyTargetId,
+                    freeVipTargetId = publicServerId.takeIf { publicAccessValid },
                     darkMode = darkMode,
                     onRefresh = {
                         addLog("Manual server scan started")
@@ -1476,7 +1479,7 @@ private fun PublicServerDialog(
                 Text("PUBLIC SERVER", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
                 Text("HIGH-SPEED", color = Color(0xFF73F2FF), fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
                 Text("FREE ACCESS", color = Color(0xFFFFE082), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text("Choose a public location. Live latency is shown only after activation in IP Locations.", color = Color(0xFFD0E5E8), fontSize = 11.sp)
+                Text("GET FREE selects one public latency-test target for 30 days. These targets only measure latency; they are not VPN servers and do not route your traffic. Live IP and latency appear in IP Locations after runtime probes.", color = Color(0xFFD0E5E8), fontSize = 11.sp, lineHeight = 16.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     targets.forEachIndexed { index, target ->
                         Row(
@@ -1489,7 +1492,7 @@ private fun PublicServerDialog(
                         }
                     }
                 }
-                Text("Each GET FREE activation rotates to a different location and expires after 30 days at 11:29 PM.", color = Color(0xFFB7C6C9), fontSize = 10.sp)
+                Text("Each GET FREE activation rotates to the next location and expires exactly 30 days after activation.", color = Color(0xFFB7C6C9), fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("CLOSE", color = Color.White) }
                     Box(
@@ -1531,17 +1534,15 @@ private fun Header(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showPublicServer) Box(
                 modifier = Modifier
-                    .shadow(8.dp, RoundedCornerShape(12.dp))
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF1A7280), Color(0xFF073038))))
-                    .border(1.dp, Color(0xFF5DEBFA), RoundedCornerShape(12.dp))
-                    .clickable(onClick = onPublicServer)
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                    .size(45.dp)
+                    .shadow(9.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFFFFE99C), Color(0xFFD69C29), Color(0xFF80500B))))
+                    .border(1.5.dp, Color(0xFFFFF2C0), CircleShape)
+                    .clickable(onClick = onPublicServer),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("VIP", color = Color(0xFFFFE082), fontSize = 9.sp, fontWeight = FontWeight.Black)
-                    Text("SERVER", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                }
+                Text("VIP", color = Color(0xFF342100), fontSize = 12.sp, fontWeight = FontWeight.Black)
             }
             Box {
                 Row(

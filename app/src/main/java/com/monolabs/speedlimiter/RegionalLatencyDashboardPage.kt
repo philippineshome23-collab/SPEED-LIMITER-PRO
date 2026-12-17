@@ -38,6 +38,7 @@ internal fun RegionalLatencyDashboardPage(
     lastUpdatedAtMs: Long?,
     googlePingMessage: String?,
     selectedTargetId: String,
+    freeVipTargetId: String?,
     darkMode: Boolean,
     onRefresh: () -> Unit,
     onSelectTarget: (String) -> Unit,
@@ -138,6 +139,9 @@ internal fun RegionalLatencyDashboardPage(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (target.id == freeVipTargetId) {
+                        Text("VIP ACCESS", color = Color(0xFFFFD166), fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    }
                     if (target.id in newTargetIds) {
                         Text("NEW SERVER", color = Color(0xFF59D6AA), fontSize = 9.sp, fontWeight = FontWeight.Black)
                     }
