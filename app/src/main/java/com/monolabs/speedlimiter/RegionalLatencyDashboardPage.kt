@@ -61,7 +61,7 @@ internal fun RegionalLatencyDashboardPage(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("${orderedTargets.size} LOCATIONS", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("LIVE IP AND LATENCY STATUS", color = secondaryText, fontSize = 9.sp)
+                Text("LIVE MEASUREMENTS · AUTO-REFRESH 15s", color = secondaryText, fontSize = 9.sp)
             }
             Row(
                     modifier = Modifier
@@ -141,6 +141,9 @@ internal fun RegionalLatencyDashboardPage(
                     )
                     if (target.id == freeVipTargetId) {
                         Text("VIP ACCESS", color = Color(0xFFFFD166), fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    }
+                    if (target.id == "cloudflare-ultra") {
+                        Text("ULTRA SPEED · LATENCY TEST ONLY", color = Color(0xFF77E9F0), fontSize = 8.sp, fontWeight = FontWeight.Black)
                     }
                     if (target.id in newTargetIds) {
                         Text("NEW SERVER", color = Color(0xFF59D6AA), fontSize = 9.sp, fontWeight = FontWeight.Black)

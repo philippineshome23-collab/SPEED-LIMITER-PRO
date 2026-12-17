@@ -28,4 +28,12 @@ class MonolabsDnsServersTest {
         assertTrue(MonolabsDnsServers.profile("public-dns").description.contains("Google"))
         assertTrue(MonolabsDnsServers.profile("public-dns").description.contains("Quad9"))
     }
+
+    @Test
+    fun requestedPublicAndFamilyDnsProfilesUseVerifiedResolverAddresses() {
+        assertEquals(listOf("84.200.69.80", "84.200.70.40"), MonolabsDnsServers.forProfile("dns-watch-germany"))
+        assertEquals(listOf("91.239.100.100"), MonolabsDnsServers.forProfile("uncensored-dns"))
+        assertEquals(listOf("185.228.168.168", "185.228.169.168"), MonolabsDnsServers.forProfile("cleanbrowsing-family"))
+        assertEquals(listOf("94.140.14.15", "94.140.15.16"), MonolabsDnsServers.forProfile("adguard-family"))
+    }
 }

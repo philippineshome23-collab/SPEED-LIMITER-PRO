@@ -44,15 +44,15 @@ class RegionalLatencyProbeTest {
 
     @Test
     fun dashboardWaitsTwoSecondsBetweenCompletedRefreshes() {
-        assertEquals(2_000L, REGIONAL_LATENCY_AUTO_REFRESH_MS)
+        assertEquals(15_000L, REGIONAL_LATENCY_AUTO_REFRESH_MS)
     }
 
     @Test
     fun dashboardCatalogContainsExpandedPublicLatencyLocations() {
-        assertEquals(155, REGIONAL_LATENCY_TARGETS.count { it.hostname != null })
+        assertEquals(157, REGIONAL_LATENCY_TARGETS.count { it.hostname != null })
         assertEquals(REGIONAL_LATENCY_TARGETS.size, REGIONAL_LATENCY_TARGETS.map { it.regionCode }.toSet().size)
-        assertEquals(155, REGIONAL_LATENCY_TARGETS.mapNotNull { it.hostname }.toSet().size)
-        assertEquals(251, REGIONAL_LATENCY_TARGETS.map { it.flag }.toSet().size)
+        assertEquals(157, REGIONAL_LATENCY_TARGETS.mapNotNull { it.hostname }.toSet().size)
+        assertEquals(252, REGIONAL_LATENCY_TARGETS.map { it.flag }.toSet().size)
         assertTrue(REGIONAL_LATENCY_TARGETS.all { it.country.isNotBlank() && it.city.isNotBlank() && it.flag.isNotBlank() })
         assertTrue(REGIONAL_LATENCY_TARGETS.any { it.id == "country-EU" && it.flag == "🇪🇺" })
         assertTrue(REGIONAL_LATENCY_TARGETS.any { it.id == "country-UN" && it.flag == "🇺🇳" })
@@ -65,6 +65,17 @@ class RegionalLatencyProbeTest {
         assertTrue(newTargets.all { it.port == 8080 })
         assertEquals(4, newTargets.count { it.id in VIP_LATENCY_TARGET_IDS })
         assertEquals(4, newTargets.count { it.id in PRO_LATENCY_TARGET_IDS })
+    }
+
+    @Test
+    fun publicDnsPhilippinesAndUltraTargetsHaveExplicitLatencyTestEndpoints() {
+        val publicDns = REGIONAL_LATENCY_TARGETS.single { it.id == "ph-publicdns" }
+        assertEquals("Muntinlupa City · Public DNS", publicDns.city)
+        assertEquals("180.193.183.230", publicDns.hostname)
+        assertEquals(53, publicDns.port)
+        val ultra = REGIONAL_LATENCY_TARGETS.single { it.id == "cloudflare-ultra" }
+        assertEquals("Ultra Speed · Anycast", ultra.city)
+        assertEquals("1.1.1.1", ultra.hostname)
     }
 
     @Test

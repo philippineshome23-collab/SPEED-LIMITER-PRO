@@ -821,19 +821,21 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     }
 
     LaunchedEffect(page, regionalLatencyRefreshToken, availableRegionalTargets) {
-        if (page != MonoLabsPage.REGIONAL_LATENCY_DASHBOARD || regionalLatencyRefreshToken == 0) return@LaunchedEffect
-        regionalLatencyRefreshing = true
-        try {
-            val refreshed = measureRegionalLatencies(context, availableRegionalTargets)
-            regionalLatencyResults = retainSuccessfulLatencyResults(
-                targets = availableRegionalTargets,
-                previous = regionalLatencyResults,
-                refreshed = refreshed,
-            )
-            regionalLatencyLastUpdatedMs = System.currentTimeMillis()
-            addLog("Manual server scan complete · ${availableRegionalTargets.count { refreshed[it.id]?.latencyMs != null }} reachable")
-        } finally {
-            regionalLatencyRefreshing = false
+        if (page != MonoLabsPage.REGIONAL_LATENCY_DASHBOARD) return@LaunchedEffect
+        while (true) {
+            regionalLatencyRefreshing = true
+            try {
+                val refreshed = measureRegionalLatencies(context, availableRegionalTargets)
+                regionalLatencyResults = retainSuccessfulLatencyResults(
+                    targets = availableRegionalTargets,
+                    previous = regionalLatencyResults,
+                    refreshed = refreshed,
+                )
+                regionalLatencyLastUpdatedMs = System.currentTimeMillis()
+            } finally {
+                regionalLatencyRefreshing = false
+            }
+            delay(REGIONAL_LATENCY_AUTO_REFRESH_MS)
         }
     }
 

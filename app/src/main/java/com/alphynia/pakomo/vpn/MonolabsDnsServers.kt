@@ -89,6 +89,18 @@ internal object MonolabsDnsServers {
             description = "Germany-based public resolver · 84.200.69.80 / 84.200.70.40",
         ),
         MonolabsDnsProfile(
+            id = "uncensored-dns",
+            label = "UncensoredDNS · Denmark",
+            servers = listOf("91.239.100.100"),
+            description = "UncensoredDNS anycast resolver · 91.239.100.100 (DoH/DoT also available from the provider)",
+        ),
+        MonolabsDnsProfile(
+            id = "cleanbrowsing-family",
+            label = "CleanBrowsing · Family Filter",
+            servers = listOf("185.228.168.168", "185.228.169.168"),
+            description = "Family filter for adult content · 185.228.168.168 / 185.228.169.168",
+        ),
+        MonolabsDnsProfile(
             id = "nextdns",
             label = "NextDNS",
             servers = listOf("45.90.28.0", "5.182.208.0"),
@@ -98,7 +110,7 @@ internal object MonolabsDnsServers {
             id = "adguard-family",
             label = "AdGuard Family",
             servers = listOf("94.140.14.15", "94.140.15.16"),
-            description = "Family-protection resolver · 94.140.14.15 / 94.140.15.16",
+            description = "Family Protection · family.adguard-dns.com · 94.140.14.15 / 94.140.15.16",
         ),
     )
 
