@@ -49,10 +49,13 @@ class RegionalLatencyProbeTest {
 
     @Test
     fun dashboardCatalogContainsExpandedPublicLatencyLocations() {
-        assertEquals(77, REGIONAL_LATENCY_TARGETS.size)
-        assertEquals(77, REGIONAL_LATENCY_TARGETS.map { it.regionCode }.toSet().size)
-        assertEquals(77, REGIONAL_LATENCY_TARGETS.map { it.hostname }.toSet().size)
+        assertEquals(155, REGIONAL_LATENCY_TARGETS.count { it.hostname != null })
+        assertEquals(REGIONAL_LATENCY_TARGETS.size, REGIONAL_LATENCY_TARGETS.map { it.regionCode }.toSet().size)
+        assertEquals(155, REGIONAL_LATENCY_TARGETS.mapNotNull { it.hostname }.toSet().size)
+        assertEquals(251, REGIONAL_LATENCY_TARGETS.map { it.flag }.toSet().size)
         assertTrue(REGIONAL_LATENCY_TARGETS.all { it.country.isNotBlank() && it.city.isNotBlank() && it.flag.isNotBlank() })
+        assertTrue(REGIONAL_LATENCY_TARGETS.any { it.id == "country-EU" && it.flag == "🇪🇺" })
+        assertTrue(REGIONAL_LATENCY_TARGETS.any { it.id == "country-UN" && it.flag == "🇺🇳" })
         val philippines = REGIONAL_LATENCY_TARGETS.single { it.id == "ph" }
         assertEquals("Makati", philippines.city)
         assertEquals("🇵🇭", philippines.flag)
@@ -62,5 +65,39 @@ class RegionalLatencyProbeTest {
         assertTrue(newTargets.all { it.port == 8080 })
         assertEquals(4, newTargets.count { it.id in VIP_LATENCY_TARGET_IDS })
         assertEquals(4, newTargets.count { it.id in PRO_LATENCY_TARGET_IDS })
+    }
+
+    @Test
+    fun failedRefreshRetainsLastSuccessfulLatencyAndMarksItStale() {
+        val target = REGIONAL_LATENCY_TARGETS.single { it.id == "sg" }
+        val previous = mapOf(
+            target.id to RegionalLatencyResult(ipAddress = "192.0.2.1", latencyMs = 45L),
+        )
+        val refreshed = mapOf(
+            target.id to RegionalLatencyResult(ipAddress = "192.0.2.1", latencyMs = null),
+        )
+
+        val retained = retainSuccessfulLatencyResults(listOf(target), previous, refreshed).getValue(target.id)
+
+        assertEquals(45L, retained.latencyMs)
+        assertEquals("192.0.2.1", retained.ipAddress)
+        assertTrue(retained.isStale)
+    }
+
+    @Test
+    fun successfulRefreshReplacesStaleReading() {
+        val target = REGIONAL_LATENCY_TARGETS.single { it.id == "sg" }
+        val previous = mapOf(
+            target.id to RegionalLatencyResult(ipAddress = "192.0.2.1", latencyMs = 45L, isStale = true),
+        )
+        val refreshed = mapOf(
+            target.id to RegionalLatencyResult(ipAddress = "192.0.2.2", latencyMs = 51L),
+        )
+
+        val result = retainSuccessfulLatencyResults(listOf(target), previous, refreshed).getValue(target.id)
+
+        assertEquals(51L, result.latencyMs)
+        assertEquals("192.0.2.2", result.ipAddress)
+        assertTrue(!result.isStale)
     }
 }

@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -34,8 +33,10 @@ import androidx.compose.ui.unit.sp
 internal fun RegionalLatencyDashboardPage(
     results: Map<String, RegionalLatencyResult>,
     targets: List<RegionalLatencyTarget>,
+    newTargetIds: Set<String>,
     isRefreshing: Boolean,
     lastUpdatedAtMs: Long?,
+    googlePingMessage: String?,
     selectedTargetId: String,
     showAllTargets: Boolean,
     darkMode: Boolean,
@@ -47,8 +48,14 @@ internal fun RegionalLatencyDashboardPage(
     val primaryText = if (darkMode) Color.White else Color(0xFF172126)
     val secondaryText = if (darkMode) Color(0xFFABB8BC) else Color(0xFF52636A)
     val accent = Color(0xFF00C4D8)
-    // Keep location rows in a stable order across refreshes so the selected location never jumps.
-    val orderedTargets = targets
+    // Show only active dashboard locations with a resolved IP after the first scan.
+    // Cloudflare remains available to the separate speed-test feature but is hidden here.
+    val scanCompleted = results.isNotEmpty()
+    val orderedTargets = targets.filter { target ->
+        target.id != "cloudflare-ultra" &&
+            target.hostname != null &&
+            (!scanCompleted || results[target.id]?.ipAddress != null)
+    }
     val visibleTargets = if (showAllTargets) orderedTargets else orderedTargets.take(3)
 
     Column(
@@ -61,22 +68,25 @@ internal fun RegionalLatencyDashboardPage(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("${orderedTargets.size} LOCATIONS", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("LIVE IP AND LATENCY STATUS", color = secondaryText, fontSize = 9.sp)
             }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(if (isRefreshing) Color(0xFF343A3C) else accent)
-                    .clickable(enabled = !isRefreshing, onClick = onRefresh)
-                    .padding(horizontal = 13.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("REFRESH", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isRefreshing) cardColor else Color(0xFF00C4D8))
+                        .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                        .clickable(enabled = !isRefreshing, onClick = onRefresh)
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text("↻", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    Text(if (isRefreshing) "SCANNING" else "REFRESH", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black)
             }
         }
         visibleTargets.forEach { target ->
             val result = results[target.id]
             val latency = result?.latencyMs
-            val noResponse = lastUpdatedAtMs != null && result != null && latency == null
             val signalColor = when {
                 latency == null -> secondaryText
                 target.id == "sg" || target.id == "sg-leaseweb" -> when {
@@ -103,7 +113,9 @@ internal fun RegionalLatencyDashboardPage(
                         color = if (target.id == selectedTargetId) accent else Color(0xFF39464B),
                         shape = RoundedCornerShape(19.dp),
                     )
-                    .clickable { onSelectTarget(target.id) }
+                    .clickable(enabled = target.hostname != null) {
+                        onSelectTarget(target.id)
+                    }
                     .padding(horizontal = 13.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -131,14 +143,30 @@ internal fun RegionalLatencyDashboardPage(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        "IP · ${result?.ipAddress ?: "—"}",
-                        color = accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (target.id in newTargetIds) {
+                        Text("NEW SERVER", color = Color(0xFF59D6AA), fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    }
+                    if (target.hostname == null) {
+                        Text(
+                            "NO VERIFIED PING SERVER",
+                            color = secondaryText,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    } else {
+                        Text(
+                            "IP · ${result?.ipAddress ?: "—"}",
+                            color = accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (result?.isStale == true) {
+                        Text("LAST SUCCESSFUL PING", color = secondaryText, fontSize = 8.sp)
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
@@ -147,12 +175,15 @@ internal fun RegionalLatencyDashboardPage(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            latency?.let { "$it ms" } ?: "— ms",
+                            when {
+                                target.hostname == null -> "— ms"
+                                latency != null -> "$latency ms"
+                                else -> "— ms"
+                            },
                             color = signalColor,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                         )
-                        if (noResponse) SmallFailureMark()
                     }
                     Spacer(Modifier.height(4.dp))
                         LatencySignalBars(targetId = target.id, latencyMs = latency)
@@ -171,7 +202,7 @@ internal fun RegionalLatencyDashboardPage(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (showAllTargets) "SHOW FEWER LOCATIONS" else "VIEW ALL LOCATIONS (${targets.size})",
+                if (showAllTargets) "SHOW FEWER SERVERS" else "VIEW ALL SERVERS (${orderedTargets.size})",
                 color = accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -183,16 +214,45 @@ internal fun RegionalLatencyDashboardPage(
 }
 
 @Composable
-private fun SmallFailureMark() {
-    Box(
+private fun LatencyProfileCard(
+    title: String,
+    subtitle: String,
+    latencyMs: Long?,
+    accent: Color,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
         modifier = Modifier
-            .size(13.dp)
-            .clip(CircleShape)
-            .background(Color(0xFFD64B52)),
-        contentAlignment = Alignment.Center,
+            .fillMaxWidth()
+            .shadow(5.dp, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFF17263D))
+            .border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(18.dp))
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(7.dp).height(1.5.dp).rotate(45f).background(Color.White, RoundedCornerShape(2.dp)))
-        Box(Modifier.width(7.dp).height(1.5.dp).rotate(-45f).background(Color.White, RoundedCornerShape(2.dp)))
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFF293A55), Color(0xFF101A2A))))
+                .border(2.dp, accent.copy(alpha = 0.75f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("⚡", color = accent, fontSize = 21.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = Color(0xFFB7C5D6), fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Text(
+            latencyMs?.let { "$it ms" } ?: "—",
+            color = accent,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 

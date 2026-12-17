@@ -75,6 +75,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
     private var statsJob: Job? = null
     private var reconfigureJob: Job? = null
     private var startJob: Job? = null
+    private var publicServerJob: Job? = null
     private val pipelineMutex = Mutex()
     private val runtimeGeneration = AtomicLong(0L)
     private val activeUnderlyingNetwork = AtomicReference<UnderlyingNetwork?>(null)
@@ -92,6 +93,8 @@ class WeakNetworkVpnService : android.net.VpnService() {
     private var activeRuleName: String = "MONOLABS"
     private var latestUploadBytesPerSecond: Long = 0L
     private var latestDownloadBytesPerSecond: Long = 0L
+    private val notificationUploadRateAverage = RateWindowAverage(windowSize = 5)
+    private val notificationDownloadRateAverage = RateWindowAverage(windowSize = 5)
     private var startedAtElapsedMs: Long = 0L
     private val faultHitLogger = FaultHitLogger(TAG)
 
@@ -159,6 +162,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
                         trafficNotificationText(0L, 0L),
                     ),
                 )
+                startPublicServerUpdates()
                 startJob?.cancel()
                 startJob = serviceScope.launch {
                     pipelineMutex.withLock {
@@ -262,6 +266,10 @@ class WeakNetworkVpnService : android.net.VpnService() {
                 ?: readUnderlyingNetwork()
             stopPipeline()
             activeUnderlyingNetwork.set(underlyingNetwork)
+            if (config.deadServer) {
+                establishDeadServer(config, underlyingNetwork)
+                return
+            }
             val credentials = SocksCredentials(
                 username = "pakomo_${UUID.randomUUID().toString().replace("-", "")}",
                 password = UUID.randomUUID().toString().replace("-", "") +
@@ -321,6 +329,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
                 allowedPackages = allowedPackages,
                 applyAllowedApps = scope == TargetScope.APPLICATIONS,
                 underlyingNetwork = underlyingNetwork,
+                dnsProfile = config.dnsProfile,
             )
             // Address scope whose targets are all literal IPv4s: capture only those destinations
             // (/32 routes) so every other connection stays on the direct path and is not torn down
@@ -386,7 +395,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
             if (startedAtElapsedMs == 0L) startedAtElapsedMs = SystemClock.elapsedRealtime()
             startStatsMonitoring(nativeTunnel ?: return, localSocks)
             activeVpnConfig = config
-            VpnServiceController.publish(EngineStage.FORWARDING, "本地转发链路已建立")
+            VpnServiceController.publish(EngineStage.FORWARDING, "Local forwarding link established")
             Log.i(TAG, "Forwarding pipeline ready")
             runCatching { updateRuntimeNotification() }
                 .onFailure { Log.w(TAG, "Runtime notification update failed", it) }
@@ -395,6 +404,39 @@ class WeakNetworkVpnService : android.net.VpnService() {
             Log.e(TAG, "Failed to start local forwarding", error)
             stopWithError(error.toUserMessage())
         }
+    }
+
+    /**
+     * A failed latency target is intentionally a hard stop, not a falsely healthy fallback. The
+     * selected apps are captured by the VPN interface, but no TUN-to-network engine is started,
+     * so their packets cannot bypass the dead-server state and throughput remains zero.
+     */
+    private fun establishDeadServer(
+        config: VpnRuntimeConfig,
+        underlyingNetwork: UnderlyingNetwork,
+    ) {
+        val builder = baseBuilder(
+            allowedPackages = config.selectedPackages,
+            applyAllowedApps = config.scope == TargetScope.APPLICATIONS,
+            underlyingNetwork = underlyingNetwork,
+            dnsProfile = config.dnsProfile,
+        )
+            .addRoute("0.0.0.0", 0)
+            .addAddress("fd77:77:77::1", 128)
+            .addRoute("::", 0)
+        tunnelInterface = builder.establish()
+            ?: error("Android rejected the dead-server VPN interface")
+        startUnderlyingNetworkTracking()
+        activeVpnConfig = config
+        activeScopeLabel = "❌ SERVER"
+        latestUploadBytesPerSecond = 0L
+        latestDownloadBytesPerSecond = 0L
+        VpnServiceController.publish(EngineStage.FORWARDING, "❌ Server unavailable · 0 b/s")
+        updateNotification(
+            notificationLocationTitle(),
+            "↑ 0 b/s    ↓ 0 b/s",
+        )
+        Log.w(TAG, "Unavailable server selected; forwarding intentionally disabled")
     }
 
     private fun stopValidation() {
@@ -415,6 +457,8 @@ class WeakNetworkVpnService : android.net.VpnService() {
 
     private fun stopPipeline() {
         runtimeGeneration.incrementAndGet()
+        publicServerJob?.cancel()
+        publicServerJob = null
         stopUnderlyingNetworkTracking()
         statsJob?.cancel()
         statsJob = null
@@ -437,6 +481,8 @@ class WeakNetworkVpnService : android.net.VpnService() {
         activeRuleName = "MONOLABS"
         latestUploadBytesPerSecond = 0L
         latestDownloadBytesPerSecond = 0L
+        notificationUploadRateAverage.reset()
+        notificationDownloadRateAverage.reset()
         VpnServiceController.activeProxy = null
     }
 
@@ -492,8 +538,8 @@ class WeakNetworkVpnService : android.net.VpnService() {
                     }
                 }
                 FlowLog.pulse()
-                latestUploadBytesPerSecond = stats.uploadBytesPerSecond
-                latestDownloadBytesPerSecond = stats.downloadBytesPerSecond
+                latestUploadBytesPerSecond = notificationUploadRateAverage.add(stats.uploadBytesPerSecond)
+                latestDownloadBytesPerSecond = notificationDownloadRateAverage.add(stats.downloadBytesPerSecond)
                 updateRuntimeNotification()
             }
         }
@@ -514,13 +560,14 @@ class WeakNetworkVpnService : android.net.VpnService() {
     private fun Throwable.toUserMessage(): String = when (this) {
         is UnsatisfiedLinkError -> "转发内核未能加载"
         is SecurityException -> "系统拒绝建立 VPN"
-        else -> message?.takeIf { it.isNotBlank() }?.take(80) ?: "本地转发启动失败"
+        else -> message?.takeIf { it.isNotBlank() }?.take(80) ?: "Local forwarding failed to start"
     }
 
     private fun baseBuilder(
         allowedPackages: List<String>,
         applyAllowedApps: Boolean,
         underlyingNetwork: UnderlyingNetwork,
+        dnsProfile: String,
     ): Builder {
         val builder = Builder()
             .setSession("MONOLABS Speed Control")
@@ -528,8 +575,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
             .addAddress(SecurityPolicy.VALIDATION_TUN_ADDRESS, 32)
             .setMetered(false)
             .setUnderlyingNetworks(arrayOf(underlyingNetwork.network))
-        // Configure the shared AdGuard and Control D filtering resolvers shown in the dashboard.
-        MonolabsDnsServers.VPN_DNS_SERVERS.forEach(builder::addDnsServer)
+        MonolabsDnsServers.forProfile(dnsProfile).forEach(builder::addDnsServer)
         if (applyAllowedApps) {
             val packages = allowedPackages
                 .distinct()
@@ -898,6 +944,42 @@ class WeakNetworkVpnService : android.net.VpnService() {
             .build()
     }
 
+    private fun startPublicServerUpdates() {
+        if (publicServerJob?.isActive == true) return
+        publicServerJob = serviceScope.launch {
+            delay(1_000L)
+            while (isActive) {
+                postPublicServerUpdate()
+                delay(PUBLIC_SERVER_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun postPublicServerUpdate() {
+        val update = PUBLIC_SERVER_UPDATES[
+            (System.currentTimeMillis() / PUBLIC_SERVER_INTERVAL_MS % PUBLIC_SERVER_UPDATES.size).toInt()
+        ]
+        val openIntent = PendingIntent.getActivity(
+            this,
+            PUBLIC_SERVER_REQUEST_CODE,
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN_SERVER_UPDATE, true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("NEW PUBLIC SERVER")
+            .setContentText("${update.first} ${update.second}")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("${update.first} ${update.second}\nEnjoy fast internet"))
+            .setContentIntent(openIntent)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        getSystemService(NotificationManager::class.java)
+            .notify(PUBLIC_SERVER_NOTIFICATION_ID, notification)
+    }
+
     private fun updateNotification(title: String, body: String) {
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION_ID, buildNotification(title, body))
@@ -982,8 +1064,18 @@ class WeakNetworkVpnService : android.net.VpnService() {
         private const val NOTIFICATION_PREFERENCES = "monolabs_ui"
         private const val NOTIFICATION_LOCATION_KEY = "notification_location_label"
         private const val NOTIFICATION_ID = 4101
+        private const val PUBLIC_SERVER_NOTIFICATION_ID = 4102
+        private const val PUBLIC_SERVER_REQUEST_CODE = 4102
+        private const val PUBLIC_SERVER_INTERVAL_MS = 3_600_000L
         private const val STATS_INTERVAL_MS = 1_000L
         private const val TAG = "PakomoVpn"
+        private val PUBLIC_SERVER_UPDATES = listOf(
+            "🇵🇭" to "Philippines Manila 3",
+            "🇸🇬" to "Singapore 2",
+            "🇺🇸" to "United States 2",
+            "🇯🇵" to "Japan Tokyo 2",
+            "🇦🇺" to "Australia Sydney 2",
+        )
     }
 }
 

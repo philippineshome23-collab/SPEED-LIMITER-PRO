@@ -7,6 +7,7 @@ import com.alphynia.pakomo.core.model.DomainTarget
 import com.alphynia.pakomo.core.model.InstalledApp
 import java.text.Collator
 import java.util.Locale
+import android.content.res.Configuration
 
 data class InstalledAppCatalogResult(
     val apps: List<InstalledApp>,
@@ -14,7 +15,12 @@ data class InstalledAppCatalogResult(
 )
 
 class InstalledAppCatalog(private val context: Context) {
-    private val packageManager: PackageManager = context.packageManager
+    private val englishContext: Context = context.createConfigurationContext(
+        Configuration(context.resources.configuration).apply {
+            setLocale(Locale.ENGLISH)
+        },
+    )
+    private val packageManager: PackageManager = englishContext.packageManager
 
     @Suppress("DEPRECATION")
     fun load(
@@ -43,7 +49,7 @@ class InstalledAppCatalog(private val context: Context) {
             .map { info ->
                 val packageName = info.packageName
                 InstalledApp(
-                    label = packageManager.getApplicationLabel(info).toString(),
+                    label = packageManager.getApplicationLabel(info).toString().ifBlank { packageName },
                     packageName = packageName,
                     isSelected = packageName in selectedPackages,
                     domains = domainsByPackage[packageName].orEmpty(),

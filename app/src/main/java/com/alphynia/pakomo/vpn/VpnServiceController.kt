@@ -61,19 +61,21 @@ object VpnServiceController {
         targetDomains: List<String>,
         domainsByPackage: Map<String, List<String>>,
         rule: NetworkRule,
+        deadServer: Boolean = false,
+        dnsProfile: String = "other",
     ): Long {
         if (_runtime.value.stage != EngineStage.FORWARDING) {
-            publish(EngineStage.STARTING, "正在建立本地转发链路")
+            publish(EngineStage.STARTING, "Establishing local forwarding link")
         }
         val (intent, configId) = buildIntent(
             context, WeakNetworkVpnService.ACTION_START, scope,
-            selectedPackages, targetDomains, domainsByPackage, rule,
+            selectedPackages, targetDomains, domainsByPackage, rule, deadServer, dnsProfile,
         )
         runCatching { ContextCompat.startForegroundService(context, intent) }
             .onFailure { error ->
                 VpnRuntimeConfigStore.discard(configId)
                 Log.e(TAG, "Unable to start VPN service", error)
-                publish(EngineStage.ERROR, error.message ?: "无法启动 VPN 服务")
+                publish(EngineStage.ERROR, error.message ?: "Unable to start VPN service")
             }
         return configId
     }
@@ -90,10 +92,12 @@ object VpnServiceController {
         targetDomains: List<String>,
         domainsByPackage: Map<String, List<String>>,
         rule: NetworkRule,
+        deadServer: Boolean = false,
+        dnsProfile: String = "other",
     ): Long {
         val (intent, configId) = buildIntent(
             context, WeakNetworkVpnService.ACTION_UPDATE, scope,
-            selectedPackages, targetDomains, domainsByPackage, rule,
+            selectedPackages, targetDomains, domainsByPackage, rule, deadServer, dnsProfile,
         )
         runCatching { context.startService(intent) }
             .onFailure { error ->
@@ -112,10 +116,14 @@ object VpnServiceController {
         targetDomains: List<String>,
         domainsByPackage: Map<String, List<String>>,
         rule: NetworkRule,
+        deadServer: Boolean,
+        dnsProfile: String,
     ): Pair<Intent, Long> {
         val configId = VpnRuntimeConfigStore.publish(
             scope, selectedPackages, targetDomains, domainsByPackage, rule,
             useKotlinKernel = com.alphynia.pakomo.BuildConfig.USE_KOTLIN_KERNEL,
+            deadServer = deadServer,
+            dnsProfile = dnsProfile,
         )
         val intent = Intent(context, WeakNetworkVpnService::class.java)
             .setAction(action)

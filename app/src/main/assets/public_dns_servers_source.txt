@@ -1,0 +1,2 @@
+Source: https://public-dns.info/nameservers.json
+This bundled catalog contains the IPv4 records available when imported. The live dashboard probes only its curated active target list to keep scans responsive.

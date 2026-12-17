@@ -3,10 +3,12 @@ package com.monolabs.speedlimiter
 import android.net.VpnService
 import android.os.Bundle
 import android.Manifest
+import android.content.Intent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.telephony.TelephonyManager
@@ -43,12 +45,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +85,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.alphynia.pakomo.R
 import com.alphynia.pakomo.core.model.EngineStage
 import com.alphynia.pakomo.core.model.InstalledApp
@@ -88,7 +94,9 @@ import com.alphynia.pakomo.core.model.TargetScope
 import com.alphynia.pakomo.data.InstalledAppCatalog
 import com.alphynia.pakomo.data.PakomoPreferences
 import com.alphynia.pakomo.forwarding.FlowLog
+import com.alphynia.pakomo.vpn.MonolabsDnsServers
 import com.alphynia.pakomo.vpn.VpnServiceController
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -106,6 +114,103 @@ private object MonoLabsUi {
     var darkMode by mutableStateOf(true)
 }
 
+private const val LATEST_APK_URL =
+    "https://raw.githubusercontent.com/philippineshome23-collab/SPEED-LIMITER-PRO/main/downloads/monolabs-debug.apk"
+
+private suspend fun downloadAndInstallLatestApk(
+    context: Context,
+    onProgress: suspend (Int) -> Unit,
+): Result<Unit> = withContext(Dispatchers.IO) {
+    runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+        ) {
+            withContext(Dispatchers.Main) {
+                context.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+            error("Allow MONOLABS to install unknown apps in Settings, then tap UPDATE APP again.")
+        }
+        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val apkFile = File(updatesDir, "monolabs-latest.apk")
+        val cacheBustedUrl = "$LATEST_APK_URL?download=${System.currentTimeMillis()}"
+        val connection = (URL(cacheBustedUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            instanceFollowRedirects = true
+            requestMethod = "GET"
+        }
+        try {
+            check(connection.responseCode in 200..299) { "APK download failed (${connection.responseCode})" }
+            val totalBytes = connection.contentLengthLong
+            var downloadedBytes = 0L
+            var lastProgress = 0
+            onProgress(1)
+            connection.inputStream.use { input ->
+                apkFile.outputStream().use { output ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        downloadedBytes += count
+                        if (totalBytes > 0L) {
+                            val progress = ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(1, 99)
+                            if (progress > lastProgress) {
+                                lastProgress = progress
+                                onProgress(progress)
+                            }
+                        }
+                    }
+                }
+            }
+            check(downloadedBytes > 0L && (totalBytes <= 0L || downloadedBytes == totalBytes)) {
+                "APK download was incomplete. Check your connection and try again."
+            }
+        } finally {
+            connection.disconnect()
+        }
+        val packageManager = context.packageManager
+        val archivedPackage = packageManager.getPackageArchiveInfo(
+            apkFile.absolutePath,
+            PackageManager.GET_SIGNING_CERTIFICATES,
+        ) ?: error("Downloaded update is not a valid APK package. Please try again later.")
+        check(archivedPackage.packageName == context.packageName) {
+            "Downloaded APK is for a different app package. Please try again later."
+        }
+        val installedPackage = packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_SIGNING_CERTIFICATES,
+        )
+        check(archivedPackage.longVersionCode > installedPackage.longVersionCode) {
+            "No newer app build is available yet. Try updating again later."
+        }
+        val installedSigners = installedPackage.signingInfo?.apkContentsSigners
+            ?.map { it.toCharsString() }
+            ?.toSet()
+            .orEmpty()
+        val archivedSigners = archivedPackage.signingInfo?.apkContentsSigners
+            ?.map { it.toCharsString() }
+            ?.toSet()
+            .orEmpty()
+        check(installedSigners.isNotEmpty() && installedSigners == archivedSigners) {
+            "Update signing key does not match this installation. Install the update from the same source as your current app."
+        }
+        onProgress(100)
+        val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            },
+        )
+    }
+}
+
 private val Screen: Color
     get() = if (MonoLabsUi.darkMode) Color(0xFF101010) else Color(0xFFF3F6F7)
 private val Card: Color
@@ -121,16 +226,23 @@ private val PrimaryText: Color
 private enum class MonoLabsPage {
     HOME,
     APP_USAGE,
-    USAGE_CHART,
     SPEED_TEST,
     CELLULAR_STATUS,
     REGIONAL_LATENCY_DASHBOARD,
+    SERVER_UPDATE,
+    WHATS_NEW,
     LOGS,
 }
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_OPEN_SERVER_UPDATE = "open_server_update"
+        const val EXTRA_OPEN_WHATS_NEW = "open_whats_new"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UpdateReminderReceiver.schedule(this)
         window.statusBarColor = android.graphics.Color.rgb(16, 16, 16)
         window.navigationBarColor = android.graphics.Color.BLACK
         setContent {
@@ -239,6 +351,8 @@ private fun MonoLabsIntroScreen(onContinue: () -> Unit) {
 @Composable
 private fun MonoLabsScreen(activity: ComponentActivity) {
     val context = LocalContext.current
+    val openServerUpdate = activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_SERVER_UPDATE, false) == true
+    val openWhatsNew = activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_WHATS_NEW, false) == true
     val preferences = remember { PakomoPreferences(context) }
     val catalog = remember { InstalledAppCatalog(context) }
     val uiPreferences = remember {
@@ -251,6 +365,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     val scope = rememberCoroutineScope()
 
     var apps by remember { mutableStateOf(emptyList<InstalledApp>()) }
+    var appCatalogLoaded by remember { mutableStateOf(false) }
     var selectedPackages by remember {
         mutableStateOf(preferences.readSelectedPackages().toSet())
     }
@@ -266,11 +381,21 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         mutableStateOf(limitPreferences.getString("upload_unit", "Mb/s") ?: "Mb/s")
     }
     var error by remember { mutableStateOf<String?>(null) }
-    var page by remember { mutableStateOf(MonoLabsPage.HOME) }
+    var page by remember {
+        mutableStateOf(
+            when {
+                openWhatsNew -> MonoLabsPage.WHATS_NEW
+                openServerUpdate -> MonoLabsPage.SERVER_UPDATE
+                else -> MonoLabsPage.HOME
+            },
+        )
+    }
     var darkMode by remember { mutableStateOf(uiPreferences.getBoolean("dark_mode", true)) }
     var limitsDirty by remember { mutableStateOf(false) }
     var pendingConfigId by remember { mutableStateOf<Long?>(null) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
+    var appUpdateStatus by remember { mutableStateOf<String?>(null) }
+    var appUpdateProgress by remember { mutableStateOf<Int?>(null) }
     val connectionLogs = remember { mutableStateListOf<String>() }
     var networkStatus by remember { mutableStateOf(readNetworkStatus(context)) }
     var speedTestRunning by remember { mutableStateOf(false) }
@@ -280,14 +405,29 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var speedTestDownload by remember { mutableStateOf<String?>(null) }
     var speedTestUpload by remember { mutableStateOf<String?>(null) }
     var speedTestLiveMbps by remember { mutableStateOf<Double?>(null) }
+    var speedTestJitterMs by remember { mutableStateOf<Long?>(null) }
+    var speedTestServerLabel by remember { mutableStateOf<String?>(null) }
+    var selectedSpeedTestProvider by remember {
+        mutableStateOf(
+            SpeedTestProvider.entries.firstOrNull {
+                it.name == uiPreferences.getString("speed_test_provider", "CLOUDFLARE")
+            } ?: SpeedTestProvider.CLOUDFLARE,
+        )
+    }
+    var showMlabDataConsent by remember { mutableStateOf(false) }
+    var mlabDataPolicyAccepted by remember {
+        mutableStateOf(uiPreferences.getBoolean("mlab_data_policy_accepted", false))
+    }
     var regionalLatencyResults by remember { mutableStateOf(emptyMap<String, RegionalLatencyResult>()) }
     var regionalLatencyRefreshing by remember { mutableStateOf(false) }
     var regionalLatencyLastUpdatedMs by remember { mutableStateOf<Long?>(null) }
     var regionalLatencyRefreshToken by remember { mutableStateOf(0) }
+    var googlePingMessage by remember { mutableStateOf<String?>(null) }
     var selectedLatencyTargetId by remember {
         mutableStateOf(uiPreferences.getString("selected_latency_target_id", "sg") ?: "sg")
     }
-    var showAllLatencyTargets by remember { mutableStateOf(false) }
+    val selectedDnsProfile = MonolabsDnsServers.profile("cloudflare").id
+    var showAllLatencyTargets by remember { mutableStateOf(true) }
     var cellularStatus by remember { mutableStateOf(readCellularStatus(context)) }
     var cellularError by remember { mutableStateOf<String?>(null) }
     SideEffect { MonoLabsUi.darkMode = darkMode }
@@ -310,7 +450,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     val running = runtime.stage == EngineStage.FORWARDING ||
         runtime.stage == EngineStage.STARTING
-    val availableRegionalTargets = REGIONAL_LATENCY_TARGETS
+    // Keep only verified public probe endpoints in the server dashboard. Catalog-only locations
+    // without a tested hostname are not active servers and should not be shown as working.
+    val availableRegionalTargets = REGIONAL_LATENCY_TARGETS.filter { it.hostname != null }
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val usageRows = remember(usageTotals, appLabels) { summarizeAppTraffic(usageTotals, appLabels) }
     val usageTotalBytes = usageRows.sumOf(AppTrafficUsage::totalBytes)
@@ -321,6 +463,26 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             .format(java.util.Date())
         connectionLogs.add(0, "$timestamp  $message")
         while (connectionLogs.size > 200) connectionLogs.removeAt(connectionLogs.lastIndex)
+    }
+
+    fun startSpeedTestNow() {
+        speedTestPhase = "STARTING"
+        speedTestResult = null
+        speedTestPingMs = null
+        speedTestJitterMs = null
+        speedTestDownload = null
+        speedTestUpload = null
+        speedTestServerLabel = null
+        speedTestLiveMbps = null
+        speedTestRunning = true
+    }
+
+    fun requestSpeedTestStart() {
+        if (selectedSpeedTestProvider == SpeedTestProvider.MLAB && !mlabDataPolicyAccepted) {
+            showMlabDataConsent = true
+        } else {
+            startSpeedTestNow()
+        }
     }
 
     val csvExporter = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -352,14 +514,23 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     }
 
     LaunchedEffect(Unit) {
-        val result = withContext(Dispatchers.IO) {
-            catalog.load(selectedPackages, emptyMap())
+        try {
+            val result = withContext(Dispatchers.IO) {
+                catalog.load(emptySet(), emptyMap())
+            }
+            apps = result.apps.map { it.copy(isSelected = true) }
+            selectedPackages = result.apps.mapTo(linkedSetOf(), InstalledApp::packageName)
+            preferences.writeSelectedPackages(selectedPackages)
+            if (result.apps.isEmpty()) {
+                error = "No apps were found. Check app access in Android Settings and try again."
+            }
+        } catch (failure: Exception) {
+            error = "Couldn't load installed apps: ${failure.localizedMessage ?: "Please try again."}"
+            apps = emptyList()
+            selectedPackages = emptySet()
+        } finally {
+            appCatalogLoaded = true
         }
-        apps = result.apps
-        selectedPackages = result.apps
-            .filter(InstalledApp::isSelected)
-            .mapTo(linkedSetOf(), InstalledApp::packageName)
-        preferences.writeSelectedPackages(selectedPackages)
     }
 
     LaunchedEffect(page, networkStatus) {
@@ -387,37 +558,91 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         }
     }
 
-    LaunchedEffect(speedTestRunning) {
+    LaunchedEffect(speedTestRunning, selectedSpeedTestProvider) {
         if (!speedTestRunning) return@LaunchedEffect
-        speedTestPhase = "PING"
-        speedTestLiveMbps = null
-        speedTestPingMs = withContext(Dispatchers.IO) { measurePingMs() }
-        speedTestPhase = "DOWNLOAD"
-        val downloadMbps = measureDownloadMbps { currentMbps ->
-            withContext(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
+        try {
+            when (selectedSpeedTestProvider) {
+                SpeedTestProvider.CLOUDFLARE -> {
+                    speedTestPhase = "PING"
+                    speedTestLiveMbps = null
+                    speedTestPingMs = withContext(Dispatchers.IO) { measurePingMs() }
+                    speedTestPhase = "DOWNLOAD"
+                    val downloadMbps = measureDownloadMbps { currentMbps ->
+                        withContext(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
+                    }
+                    speedTestDownload = downloadMbps?.let(::formatMegabitsPerSecond)
+                    speedTestPhase = "UPLOAD"
+                    speedTestLiveMbps = null
+                    val uploadMbps = measureUploadMbps { currentMbps ->
+                        withContext(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
+                    }
+                    speedTestUpload = uploadMbps?.let(::formatMegabitsPerSecond)
+                    speedTestLiveMbps = uploadMbps ?: downloadMbps
+                }
+                SpeedTestProvider.MLAB -> {
+                    val result = runMlabNdt7Test(
+                        onPhase = { phase ->
+                            scope.launch(Dispatchers.Main.immediate) {
+                                speedTestPhase = phase
+                                if (phase == "UPLOAD" || phase == "DOWNLOAD") speedTestLiveMbps = null
+                            }
+                        },
+                        onProgress = { currentMbps ->
+                            scope.launch(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
+                        },
+                    )
+                    speedTestPingMs = result.pingMs
+                    speedTestDownload = result.downloadMbps?.let(::formatMegabitsPerSecond)
+                    speedTestUpload = result.uploadMbps?.let(::formatMegabitsPerSecond)
+                    speedTestServerLabel = result.serverLabel
+                    speedTestLiveMbps = result.uploadMbps ?: result.downloadMbps
+                }
+                SpeedTestProvider.LIBRESPEED -> {
+                    val result = runLibreSpeedTest(
+                        onPhase = { phase ->
+                            scope.launch(Dispatchers.Main.immediate) {
+                                speedTestPhase = phase
+                                if (phase == "UPLOAD" || phase == "DOWNLOAD") speedTestLiveMbps = null
+                            }
+                        },
+                        onProgress = { currentMbps ->
+                            scope.launch(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
+                        },
+                    )
+                    speedTestPingMs = result.pingMs
+                    speedTestJitterMs = result.jitterMs
+                    speedTestDownload = result.downloadMbps?.let(::formatMegabitsPerSecond)
+                    speedTestUpload = result.uploadMbps?.let(::formatMegabitsPerSecond)
+                    speedTestServerLabel = result.serverLabel
+                    speedTestLiveMbps = result.uploadMbps ?: result.downloadMbps
+                }
+            }
+            speedTestResult = if (speedTestDownload == null && speedTestUpload == null) {
+                "No speed result was returned. Check the connection and try another test provider."
+            } else {
+                null
+            }
+            speedTestPhase = if (speedTestResult == null) "DONE" else "FAILED"
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            speedTestResult = failure.localizedMessage ?: "Network test failed. Check the connection and try again."
+            speedTestPhase = "FAILED"
+        } finally {
+            speedTestRunning = false
         }
-        speedTestDownload = downloadMbps?.let(::formatMegabitsPerSecond)
-        speedTestPhase = "UPLOAD"
-        speedTestLiveMbps = null
-        val uploadMbps = measureUploadMbps { currentMbps ->
-            withContext(Dispatchers.Main.immediate) { speedTestLiveMbps = currentMbps }
-        }
-        speedTestUpload = uploadMbps?.let(::formatMegabitsPerSecond)
-        speedTestLiveMbps = uploadMbps ?: downloadMbps
-        speedTestResult = if (speedTestDownload == null && speedTestUpload == null) {
-            "Network test failed. Check your Wi-Fi or mobile data connection."
-        } else {
-            null
-        }
-        speedTestRunning = false
-        speedTestPhase = if (speedTestResult == null) "DONE" else "FAILED"
     }
 
     fun startVpn() {
         val downloadKbps = speedLimitKbps(download, downloadUnit)
         val uploadKbps = speedLimitKbps(upload, uploadUnit)
+        if (selectedPackages.isEmpty()) {
+            error = "Select at least one app first."
+            addLog(error.orEmpty())
+            return
+        }
         if (downloadKbps == null || uploadKbps == null) {
-            error = "Maglagay ng download at upload limit na higit sa zero."
+            error = "Enter download and upload limits greater than zero."
             addLog(error.orEmpty())
             return
         }
@@ -425,6 +650,8 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         error = null
         limitsDirty = false
         networkStatus = readNetworkStatus(context)
+        val deadServer = false
+        val dnsProfile = selectedDnsProfile
         addLog("Connecting. $networkStatus")
         val rule = NetworkRule(
             id = "monolabs-user-limit",
@@ -436,7 +663,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             uploadKbps = uploadKbps,
             isSystem = false,
         )
-        val selectedTarget = REGIONAL_LATENCY_TARGETS.firstOrNull { it.id == selectedLatencyTargetId }
+        val selectedTarget = availableRegionalTargets.firstOrNull { it.id == selectedLatencyTargetId }
         if (selectedTarget != null) {
             val city = if (selectedTarget.city.equals(selectedTarget.country, ignoreCase = true)) {
                 selectedTarget.country
@@ -445,16 +672,21 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             }
             uiPreferences.edit()
                 .putString("selected_latency_target_id", selectedTarget.id)
-                .putString("notification_location_label", "${selectedTarget.flag} $city")
+                .putString(
+                    "notification_location_label",
+                    "${selectedTarget.flag} $city",
+                )
                 .apply()
         }
         VpnServiceController.start(
             context = context,
-            scope = TargetScope.GLOBAL,
-            selectedPackages = emptyList(),
+            scope = TargetScope.APPLICATIONS,
+            selectedPackages = selectedPackages.toList(),
             targetDomains = emptyList(),
             domainsByPackage = emptyMap(),
             rule = rule,
+            deadServer = deadServer,
+            dnsProfile = dnsProfile,
         )
     }
 
@@ -478,13 +710,17 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             uploadKbps = uploadKbps,
             isSystem = false,
         )
+        val deadServer = false
+        val dnsProfile = selectedDnsProfile
         pendingConfigId = VpnServiceController.update(
             context = context,
-            scope = TargetScope.GLOBAL,
-            selectedPackages = emptyList(),
+            scope = TargetScope.APPLICATIONS,
+            selectedPackages = selectedPackages.toList(),
             targetDomains = emptyList(),
             domainsByPackage = emptyMap(),
             rule = rule,
+            deadServer = deadServer,
+            dnsProfile = dnsProfile,
         )
         limitsDirty = false
     }
@@ -511,7 +747,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             startVpn()
         } else {
-            error = "Kailangan ang VPN permission para malimitahan ang traffic."
+            error = "VPN permission is required to limit traffic."
             addLog("VPN permission was not granted.")
         }
     }
@@ -523,7 +759,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             val permissionIntent = VpnService.prepare(context)
             if (permissionIntent == null) startVpn() else vpnConsent.launch(permissionIntent)
         } else {
-            error = "Payagan ang MONOLABS notifications sa Android Settings para makita ang VPN status at live traffic rates."
+            error = "Allow MONOLABS notifications in Android Settings to see VPN status and live traffic rates."
         }
     }
 
@@ -544,16 +780,19 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     }
 
     LaunchedEffect(page, regionalLatencyRefreshToken, availableRegionalTargets) {
-        if (page != MonoLabsPage.REGIONAL_LATENCY_DASHBOARD) return@LaunchedEffect
-        while (true) {
-            regionalLatencyRefreshing = true
-            try {
-                regionalLatencyResults = measureRegionalLatencies(context, availableRegionalTargets)
-                regionalLatencyLastUpdatedMs = System.currentTimeMillis()
-            } finally {
-                regionalLatencyRefreshing = false
-            }
-            delay(REGIONAL_LATENCY_AUTO_REFRESH_MS)
+        if (page != MonoLabsPage.REGIONAL_LATENCY_DASHBOARD || regionalLatencyRefreshToken == 0) return@LaunchedEffect
+        regionalLatencyRefreshing = true
+        try {
+            val refreshed = measureRegionalLatencies(context, availableRegionalTargets)
+            regionalLatencyResults = retainSuccessfulLatencyResults(
+                targets = availableRegionalTargets,
+                previous = regionalLatencyResults,
+                refreshed = refreshed,
+            )
+            regionalLatencyLastUpdatedMs = System.currentTimeMillis()
+            addLog("Manual server scan complete · ${availableRegionalTargets.count { refreshed[it.id]?.latencyMs != null }} reachable")
+        } finally {
+            regionalLatencyRefreshing = false
         }
     }
 
@@ -590,7 +829,39 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     uiPreferences.edit().putBoolean("dark_mode", enabled).apply()
                 },
                 onClearLogs = { connectionLogs.clear() },
+                onUpdateApp = {
+                    appUpdateProgress = 1
+                    appUpdateStatus = "Downloading latest app update... 1%"
+                    scope.launch {
+                        val result = downloadAndInstallLatestApk(context) { progress ->
+                            withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                appUpdateProgress = progress
+                                appUpdateStatus = "Downloading latest app update... $progress%"
+                            }
+                        }
+                        appUpdateStatus = result.fold(
+                            onSuccess = { "Download complete at 100%. Confirm the Android installer." },
+                            onFailure = {
+                                appUpdateProgress = null
+                                "Update failed: ${it.message ?: "download unavailable"}"
+                            },
+                        )
+                    }
+                },
             )
+        }
+        item {
+            appUpdateStatus?.let { status ->
+                Text(status, color = SecondaryText, fontSize = 11.sp)
+            }
+            appUpdateProgress?.let { progress ->
+                LinearProgressIndicator(
+                    progress = progress / 100f,
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Cyan,
+                    trackColor = Field,
+                )
+            }
         }
         when (page) {
             MonoLabsPage.HOME -> {
@@ -617,6 +888,15 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                         uploadUnit = it
                         saveLimit("upload_unit", it)
                     },
+                )
+            }
+            item {
+                Text(
+                    "${selectedPackages.size} apps included",
+                    color = SecondaryText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 )
             }
             item {
@@ -682,6 +962,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                                     when {
                                         connected -> "CONNECTED"
                                         connecting -> "CONNECTING"
+                                        !appCatalogLoaded -> "LOADING APPS"
                                         else -> "START"
                                     },
                                     color = if (connecting) Color(0xFFFFE082) else Color.White,
@@ -695,9 +976,8 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 }
             }
             }
-            MonoLabsPage.APP_USAGE, MonoLabsPage.USAGE_CHART -> item {
+            MonoLabsPage.APP_USAGE -> item {
                 UsagePage(
-                    page = page,
                     usageRows = usageRows,
                     totalBytes = usageTotalBytes,
                     maxAppBytes = maxAppUsage,
@@ -708,22 +988,31 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             }
             MonoLabsPage.SPEED_TEST -> item {
                 SpeedTestPage(
+                    provider = selectedSpeedTestProvider,
+                    onProviderChange = { provider ->
+                        if (!speedTestRunning) {
+                            selectedSpeedTestProvider = provider
+                            uiPreferences.edit().putString("speed_test_provider", provider.name).apply()
+                            speedTestResult = null
+                            speedTestPingMs = null
+                            speedTestJitterMs = null
+                            speedTestDownload = null
+                            speedTestUpload = null
+                            speedTestServerLabel = null
+                            speedTestLiveMbps = null
+                            speedTestPhase = "READY"
+                        }
+                    },
                     measuring = speedTestRunning,
                     phase = speedTestPhase,
                     result = speedTestResult,
                     pingMs = speedTestPingMs,
+                    jitterMs = speedTestJitterMs,
                     download = speedTestDownload,
                     upload = speedTestUpload,
+                    serverLabel = speedTestServerLabel,
                     liveSpeedMbps = speedTestLiveMbps,
-                    onStart = {
-                        speedTestPhase = "STARTING"
-                        speedTestResult = null
-                        speedTestPingMs = null
-                        speedTestDownload = null
-                        speedTestUpload = null
-                        speedTestLiveMbps = null
-                        speedTestRunning = true
-                    },
+                    onStart = ::requestSpeedTestStart,
                 )
             }
             MonoLabsPage.CELLULAR_STATUS -> item {
@@ -744,17 +1033,25 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             MonoLabsPage.REGIONAL_LATENCY_DASHBOARD -> item {
                 RegionalLatencyDashboardPage(
                     results = regionalLatencyResults,
-                    targets = REGIONAL_LATENCY_TARGETS,
+                    targets = availableRegionalTargets,
+                    newTargetIds = NEW_LATENCY_TARGET_IDS,
                     isRefreshing = regionalLatencyRefreshing,
                     lastUpdatedAtMs = regionalLatencyLastUpdatedMs,
+                    googlePingMessage = googlePingMessage,
                     selectedTargetId = selectedLatencyTargetId,
                     showAllTargets = showAllLatencyTargets,
                     darkMode = darkMode,
-                    onRefresh = { regionalLatencyRefreshToken += 1 },
+                    onRefresh = {
+                        addLog("Manual server scan started")
+                        regionalLatencyRefreshToken += 1
+                        scope.launch {
+                            googlePingMessage = withContext(Dispatchers.IO) { measureGooglePingBytes() }
+                        }
+                    },
                     onToggleShowAll = { showAllLatencyTargets = !showAllLatencyTargets },
                     onSelectTarget = {
                         selectedLatencyTargetId = it
-                        val target = REGIONAL_LATENCY_TARGETS.firstOrNull { item -> item.id == it }
+                        val target = availableRegionalTargets.firstOrNull { item -> item.id == it }
                         if (target != null) {
                             val city = if (target.city.equals(target.country, ignoreCase = true)) {
                                 target.country
@@ -769,6 +1066,29 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                             if (running) VpnServiceController.refreshNotificationLocation(context)
                             addLog("Location selected: $city")
                         }
+                    },
+                )
+            }
+            MonoLabsPage.SERVER_UPDATE -> item {
+                ServerUpdatePage(
+                    darkMode = darkMode,
+                    onApply = {
+                        selectedLatencyTargetId = "ph-manila3"
+                        uiPreferences.edit()
+                            .putString("selected_latency_target_id", "ph-manila3")
+                            .putString("notification_location_label", "🇵🇭 Philippines Manila 3")
+                            .apply()
+                    },
+                    onClose = { page = MonoLabsPage.REGIONAL_LATENCY_DASHBOARD },
+                )
+            }
+            MonoLabsPage.WHATS_NEW -> item {
+                WhatsNewPage(
+                    darkMode = darkMode,
+                    onExit = { page = MonoLabsPage.HOME },
+                    onContinue = { page = MonoLabsPage.REGIONAL_LATENCY_DASHBOARD },
+                    onFollowFacebook = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.facebook.com/profile.php?id=61594131315720")))
                     },
                 )
             }
@@ -790,6 +1110,43 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         MainBottomNavigationBar(
             currentPage = page,
             onNavigate = { page = it },
+        )
+    }
+    if (showMlabDataConsent) {
+        AlertDialog(
+            onDismissRequest = { showMlabDataConsent = false },
+            title = { Text("M-LAB TEST DATA") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "M-Lab may collect your public IP address, test time, connection measurements, and app metadata. Its test data is published for research and retained indefinitely. Continue only if you agree.",
+                        color = SecondaryText,
+                        fontSize = 12.sp,
+                    )
+                    TextButton(
+                        onClick = {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MLAB_DATA_POLICY_URL)))
+                        },
+                    ) {
+                        Text("READ M-LAB PRIVACY POLICY")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        mlabDataPolicyAccepted = true
+                        uiPreferences.edit().putBoolean("mlab_data_policy_accepted", true).apply()
+                        showMlabDataConsent = false
+                        startSpeedTestNow()
+                    },
+                ) {
+                    Text("AGREE & START")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMlabDataConsent = false }) { Text("NOT NOW") }
+            },
         )
     }
 }
@@ -866,6 +1223,7 @@ private fun Header(
     darkMode: Boolean,
     onToggleDarkMode: () -> Unit,
     onClearLogs: () -> Unit,
+    onUpdateApp: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -906,23 +1264,9 @@ private fun Header(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Locations") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.REGIONAL_LATENCY_DASHBOARD)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
                     text = { Text("App Data Usage") },
                     onClick = {
                         onPageChange(MonoLabsPage.APP_USAGE)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Usage Chart") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.USAGE_CHART)
                         menuExpanded = false
                     },
                 )
@@ -934,13 +1278,6 @@ private fun Header(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Cellular Status") },
-                    onClick = {
-                        onPageChange(MonoLabsPage.CELLULAR_STATUS)
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
                     text = { Text("Connection Logs") },
                     onClick = {
                         onPageChange(MonoLabsPage.LOGS)
@@ -948,23 +1285,16 @@ private fun Header(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Export CSV") },
-                    onClick = {
-                        onExportCsv()
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(if (darkMode) "Light Mode" else "Dark Mode") },
-                    onClick = {
-                        onToggleDarkMode()
-                        menuExpanded = false
-                    },
-                )
-                DropdownMenuItem(
                     text = { Text("Clear Logs") },
                     onClick = {
                         onClearLogs()
+                        menuExpanded = false
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("UPDATE APP") },
+                    onClick = {
+                        onUpdateApp()
                         menuExpanded = false
                     },
                 )
@@ -995,12 +1325,16 @@ private fun Header(
 
 @Composable
 private fun SpeedTestPage(
+    provider: SpeedTestProvider,
+    onProviderChange: (SpeedTestProvider) -> Unit,
     measuring: Boolean,
     phase: String,
     result: String?,
     pingMs: Long?,
+    jitterMs: Long?,
     download: String?,
     upload: String?,
+    serverLabel: String?,
     liveSpeedMbps: Double?,
     onStart: () -> Unit,
 ) {
@@ -1009,93 +1343,104 @@ private fun SpeedTestPage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("NETWORK SPEED", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        val (liveValue, liveUnit) = liveSpeedMbps?.let(::formatLiveSpeedReadout) ?: ("—" to "Mbps")
-        val targetProgress = when {
-            measuring && phase == "PING" -> 0.18f
-            measuring && phase == "DOWNLOAD" -> 0.52f
-            measuring && phase == "UPLOAD" -> 0.82f
-            phase == "DONE" -> 1f
-            else -> 0.06f
-        }
-        val animatedProgress by animateFloatAsState(
-            targetValue = targetProgress,
-            animationSpec = tween(durationMillis = 650),
-            label = "speed-ring-progress",
-        )
-        val rotationTransition = rememberInfiniteTransition(label = "speed-ring-rotation")
-        val highlightRotation by rotationTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1150),
-            ),
-            label = "speed-ring-highlight",
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(242.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(
-                modifier = Modifier
-                    .size(220.dp)
-                    .padding(8.dp),
-            ) {
-                val ring = Stroke(width = 24f, cap = StrokeCap.Round)
-                drawArc(
-                    color = Field,
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    style = ring,
-                )
-                drawArc(
-                    color = if (measuring) Cyan else Color(0xFF39D98A),
-                    startAngle = -90f,
-                    sweepAngle = 360f * animatedProgress,
-                    useCenter = false,
-                    style = ring,
-                )
-                if (measuring) {
-                    drawArc(
-                        color = Color.White.copy(alpha = 0.9f),
-                        startAngle = highlightRotation - 90f,
-                        sweepAngle = 34f,
-                        useCenter = false,
-                        style = Stroke(width = 7f, cap = StrokeCap.Round),
-                    )
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            SpeedTestProvider.entries.forEach { option ->
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (provider == option) Color(0xFF16353B) else Card)
+                        .border(1.dp, if (provider == option) Cyan else Color(0xFF3A3A3A), RoundedCornerShape(14.dp))
+                        .clickable(enabled = !measuring) { onProviderChange(option) }
+                        .padding(horizontal = 7.dp, vertical = 11.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(option.label, color = if (provider == option) Cyan else PrimaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(if (provider == option) "SELECTED" else "CHOOSE", color = SecondaryText, fontSize = 8.sp, letterSpacing = 0.7.sp)
                 }
             }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    liveValue,
-                    color = PrimaryText,
-                    fontSize = 43.sp,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1,
-                )
-                Text(liveUnit, color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (measuring) phase else if (phase == "DONE") "COMPLETE" else phase,
-                    color = SecondaryText,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                )
-            }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SpeedResultCard("PING", pingMs?.let { "$it ms" } ?: "—", Cyan, Modifier.weight(1f))
-            SpeedResultCard("DOWNLOAD", download ?: "—", Color(0xFF59D6AA), Modifier.weight(1f))
-            SpeedResultCard("UPLOAD", upload ?: "—", Color(0xFFF2C811), Modifier.weight(1f))
+        Text(provider.description, color = SecondaryText, fontSize = 11.sp)
+
+        if (provider == SpeedTestProvider.CLOUDFLARE) {
+            val (liveValue, liveUnit) = liveSpeedMbps?.let(::formatLiveSpeedReadout) ?: ("—" to "Mbps")
+            val targetProgress = when {
+                measuring && phase == "PING" -> 0.18f
+                measuring && phase == "DOWNLOAD" -> 0.52f
+                measuring && phase == "UPLOAD" -> 0.82f
+                phase == "DONE" -> 1f
+                else -> 0.06f
+            }
+            val animatedProgress by animateFloatAsState(
+                targetValue = targetProgress,
+                animationSpec = tween(durationMillis = 650),
+                label = "speed-ring-progress",
+            )
+            val rotationTransition = rememberInfiniteTransition(label = "speed-ring-rotation")
+            val highlightRotation by rotationTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(animation = tween(durationMillis = 1150)),
+                label = "speed-ring-highlight",
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth().height(242.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.size(220.dp).padding(8.dp)) {
+                    val ring = Stroke(width = 24f, cap = StrokeCap.Round)
+                    drawArc(Field, -90f, 360f, false, style = ring)
+                    drawArc(if (measuring) Cyan else Color(0xFF39D98A), -90f, 360f * animatedProgress, false, style = ring)
+                    if (measuring) {
+                        drawArc(Color.White.copy(alpha = 0.9f), highlightRotation - 90f, 34f, false, style = Stroke(width = 7f, cap = StrokeCap.Round))
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text(liveValue, color = PrimaryText, fontSize = 43.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    Text(liveUnit, color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(if (measuring) phase else if (phase == "DONE") "COMPLETE" else phase, color = SecondaryText, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SpeedResultCard("PING", pingMs?.let { "$it ms" } ?: "—", Cyan, Modifier.weight(1f))
+                SpeedResultCard("DOWNLOAD", download ?: "—", Color(0xFF59D6AA), Modifier.weight(1f))
+                SpeedResultCard("UPLOAD", upload ?: "—", Color(0xFFF2C811), Modifier.weight(1f))
+            }
+        } else {
+            val liveReadout = liveSpeedMbps?.let(::formatMegabitsPerSecond) ?: "—"
+            val progress = when {
+                measuring && phase.contains("DISCOVER") -> 0.12f
+                measuring && phase.contains("FINDING") -> 0.12f
+                measuring && phase.contains("PING") -> 0.25f
+                measuring && phase == "DOWNLOAD" -> 0.55f
+                measuring && phase == "UPLOAD" -> 0.82f
+                phase == "DONE" -> 1f
+                else -> 0f
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card)
+                    .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(20.dp)).padding(17.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(if (provider == SpeedTestProvider.MLAB) "M-LAB NDT7 MEASUREMENT" else "LIBRESPEED MEASUREMENT", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(if (measuring) phase else if (phase == "DONE") "TEST COMPLETE" else phase, color = SecondaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+                LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth(), color = Cyan, trackColor = Field)
+                Text("LIVE THROUGHPUT  ·  $liveReadout", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                if (!serverLabel.isNullOrBlank()) Text("Test server: $serverLabel", color = SecondaryText, fontSize = 11.sp)
+                if (provider == SpeedTestProvider.MLAB) {
+                    Text("NDT7 download and upload run as separate secure WebSocket tests.", color = SecondaryText, fontSize = 10.sp)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SpeedResultCard("PING", pingMs?.let { "$it ms" } ?: "—", Cyan, Modifier.weight(1f))
+                SpeedResultCard("JITTER", jitterMs?.let { "$it ms" } ?: "—", Color(0xFF80B8FF), Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SpeedResultCard("DOWNLOAD", download ?: "—", Color(0xFF59D6AA), Modifier.weight(1f))
+                SpeedResultCard("UPLOAD", upload ?: "—", Color(0xFFF2C811), Modifier.weight(1f))
+            }
         }
         if (result != null) {
             Text(result, color = Color(0xFFFF7777), fontSize = 12.sp)
@@ -1191,6 +1536,7 @@ private fun ConnectionLogsPage(
             ) {
             Column {
                 Text("CONNECTION LOGS", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("LIVE EVENT STREAM · ANTI-SPAM", color = SecondaryText, fontSize = 9.sp, letterSpacing = 0.8.sp)
             }
             Box(
                 modifier = Modifier
@@ -1325,7 +1671,6 @@ private fun StatusLine(label: String, value: String) {
 
 @Composable
 private fun UsagePage(
-        page: MonoLabsPage,
         usageRows: List<AppTrafficUsage>,
         totalBytes: Long,
         maxAppBytes: Long,
@@ -1338,7 +1683,7 @@ private fun UsagePage(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                if (page == MonoLabsPage.USAGE_CHART) "APP TRAFFIC · CHART" else "APP DATA USAGE",
+                "APP DATA USAGE",
                 color = Cyan,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
@@ -1384,7 +1729,7 @@ private fun UsagePage(
                         usage = usage,
                         app = appsByPackage[usage.packageName],
                         maxAppBytes = maxAppBytes,
-                        chartMode = page == MonoLabsPage.USAGE_CHART,
+                        chartMode = false,
                         color = usagePalette[index % usagePalette.size],
                     )
                 }
@@ -1645,7 +1990,6 @@ private fun SpeedLimits(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("PER-APP SPEED LIMIT", color = SecondaryText, fontSize = 10.sp, letterSpacing = 1.5.sp)
         SpeedInput(
             label = "Download",
             value = download,
@@ -1933,4 +2277,33 @@ private fun measurePingMs(): Long? {
         }
     }
     return samples.takeIf { it.isNotEmpty() }?.average()?.toLong()
+}
+
+private fun measureGooglePingBytes(): String = try {
+    val startedAt = System.nanoTime()
+    val connection = (URL("https://www.google.com/robots.txt?monolabs=${System.nanoTime()}").openConnection() as HttpURLConnection).apply {
+        connectTimeout = 4_000
+        readTimeout = 4_000
+        requestMethod = "GET"
+        useCaches = false
+    }
+    val bytes = try {
+        check(connection.responseCode in 200..299) { "HTTP ${connection.responseCode}" }
+        connection.inputStream.use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            var total = 0L
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+            }
+            total
+        }
+    } finally {
+        connection.disconnect()
+    }
+    val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+    "Google ping · ${elapsedMs} ms · $bytes bytes received"
+} catch (failure: Exception) {
+    "Google ping unavailable · ${failure.localizedMessage ?: "network error"}"
 }
