@@ -465,7 +465,8 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             .mapNotNull { id -> verifiedRegionalTargets.firstOrNull { it.id == id } }
     }
     val publicAccessValid = publicServerId != null && publicServerExpiryMs > System.currentTimeMillis()
-    val availableRegionalTargets = listOf(CLOUDFLARE_LOS_ANGELES_TARGET, CLOUDFLARE_ULTRA_TARGET, CLOUDFLARE_EDGE_TARGET)
+    // IP Locations uses the complete verified catalog; DNS profiles belong only in Settings.
+    val availableRegionalTargets = verifiedRegionalTargets
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val usageRows = remember(usageTotals, appLabels) { summarizeAppTraffic(usageTotals, appLabels) }
     val usageTotalBytes = usageRows.sumOf(AppTrafficUsage::totalBytes)
@@ -1066,16 +1067,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     lastUpdatedAtMs = regionalLatencyLastUpdatedMs,
                     googlePingMessage = googlePingMessage,
                     selectedTargetId = selectedLatencyTargetId,
-                    showAllTargets = showAllLatencyTargets,
                     darkMode = darkMode,
-                    selectedDnsProfileId = selectedDnsProfile,
-                    onSelectDnsProfile = { profileId ->
-                        selectedDnsProfile = MonolabsDnsServers.profile(profileId).id
-                        uiPreferences.edit().putString("dns_profile", selectedDnsProfile).apply()
-                        if (runtime.stage == EngineStage.FORWARDING || runtime.stage == EngineStage.STARTING) {
-                            limitsDirty = true
-                        }
-                    },
                     onRefresh = {
                         addLog("Manual server scan started")
                         regionalLatencyRefreshToken += 1
@@ -1083,7 +1075,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                             googlePingMessage = withContext(Dispatchers.IO) { measureGooglePingBytes() }
                         }
                     },
-                    onToggleShowAll = { showAllLatencyTargets = !showAllLatencyTargets },
                     onSelectTarget = {
                         selectedLatencyTargetId = it
                         val target = availableRegionalTargets.firstOrNull { item -> item.id == it }
