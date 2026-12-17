@@ -28,6 +28,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alphynia.pakomo.vpn.MonolabsDnsProfile
+import com.alphynia.pakomo.vpn.MonolabsDnsServers
 
 @Composable
 internal fun RegionalLatencyDashboardPage(
@@ -40,6 +42,8 @@ internal fun RegionalLatencyDashboardPage(
     selectedTargetId: String,
     showAllTargets: Boolean,
     darkMode: Boolean,
+    selectedDnsProfileId: String,
+    onSelectDnsProfile: (String) -> Unit,
     onRefresh: () -> Unit,
     onToggleShowAll: () -> Unit,
     onSelectTarget: (String) -> Unit,
@@ -84,6 +88,17 @@ internal fun RegionalLatencyDashboardPage(
                     Text(if (isRefreshing) "SCANNING" else "REFRESH", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black)
             }
         }
+        googlePingMessage?.let { message ->
+            Text(message, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Text("DNS SERVERS", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text("SELECT A RESOLVER FOR THE MONOLABS VPN", color = secondaryText, fontSize = 9.sp)
+        MonolabsDnsServers.profiles.forEach { profile ->
+            DnsServerCard(profile, profile.id == selectedDnsProfileId) { onSelectDnsProfile(profile.id) }
+        }
+        LatencyProfileCard("Excellent Performance", "Versatile and multi-functional", fastestLatency, Color(0xFF65D98E))
+        LatencyProfileCard("Slow Latency", "Slow Connection response · server issue, not speed limiter", slowestLatency, Color(0xFFFFB74D))
+        LatencyProfileCard("Ultra Speed Latency", "Fast response for Facebook and YouTube · one.one.one.one", ultraLatency, Color(0xFF7CFFFF)) { onSelectTarget("cloudflare-ultra") }
         visibleTargets.forEach { target ->
             val result = results[target.id]
             val latency = result?.latencyMs
@@ -191,25 +206,31 @@ internal fun RegionalLatencyDashboardPage(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(15.dp))
-                .background(cardColor)
-                .border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(15.dp))
-                .clickable(onClick = onToggleShowAll)
-                .padding(vertical = 13.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                if (showAllTargets) "SHOW FEWER SERVERS" else "VIEW ALL SERVERS (${orderedTargets.size})",
-                color = accent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.5.sp,
-                textAlign = TextAlign.Center,
-            )
+    }
+}
+
+@Composable
+private fun DnsServerCard(
+    profile: MonolabsDnsProfile,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) Color(0xFF15363B) else Color(0xFF20282C))
+            .border(1.dp, if (selected) Color(0xFF00C4D8) else Color(0xFF39464B), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(profile.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(profile.servers.joinToString(" · "), color = Color(0xFF00C4D8), fontSize = 11.sp)
+            Text(profile.description, color = Color(0xFFABB8BC), fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        if (selected) Text("ACTIVE", color = Color(0xFF00C4D8), fontSize = 9.sp, fontWeight = FontWeight.Bold)
     }
 }
 

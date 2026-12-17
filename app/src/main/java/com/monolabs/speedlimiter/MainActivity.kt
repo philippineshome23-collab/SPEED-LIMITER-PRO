@@ -459,30 +459,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     val running = runtime.stage == EngineStage.FORWARDING ||
         runtime.stage == EngineStage.STARTING
-    // Keep only verified probe endpoints. Ten catalog entries are reserved for rotating free
-    // public access; they become visible in IP Locations only while the selected pass is active.
-    val verifiedRegionalTargets = REGIONAL_LATENCY_TARGETS.filter { it.hostname != null }
-    val publicServerTargets = remember(verifiedRegionalTargets) {
-        listOf("us", "ph-manila3", "hk", "id", "au", "jp", "de", "uk", "ca", "br")
-            .mapNotNull { id -> verifiedRegionalTargets.firstOrNull { it.id == id } }
-    }
-    val publicAccessValid = publicServerId != null && publicServerExpiryMs > System.currentTimeMillis()
-    LaunchedEffect(publicServerExpiryMs) {
-        val remaining = publicServerExpiryMs - System.currentTimeMillis()
-        if (remaining > 0L) {
-            delay(remaining)
-            publicServerId = null
-            publicServerExpiryMs = 0L
-            uiPreferences.edit().remove("public_server_id").remove("public_server_expiry_ms").apply()
-        }
-    }
-    val availableRegionalTargets = if (publicAccessValid) {
-        verifiedRegionalTargets.filter { target ->
-            target.id !in publicServerTargets.map { it.id } || target.id == publicServerId
-        }
-    } else {
-        verifiedRegionalTargets.filter { target -> target.id !in publicServerTargets.map { it.id } }
-    }
+    val availableRegionalTargets = listOf(CLOUDFLARE_LOS_ANGELES_TARGET, CLOUDFLARE_ULTRA_TARGET, CLOUDFLARE_EDGE_TARGET)
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val usageRows = remember(usageTotals, appLabels) { summarizeAppTraffic(usageTotals, appLabels) }
     val usageTotalBytes = usageRows.sumOf(AppTrafficUsage::totalBytes)
@@ -1085,6 +1062,14 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     selectedTargetId = selectedLatencyTargetId,
                     showAllTargets = showAllLatencyTargets,
                     darkMode = darkMode,
+                    selectedDnsProfileId = selectedDnsProfile,
+                    onSelectDnsProfile = { profileId ->
+                        selectedDnsProfile = MonolabsDnsServers.profile(profileId).id
+                        uiPreferences.edit().putString("dns_profile", selectedDnsProfile).apply()
+                        if (runtime.stage == EngineStage.FORWARDING || runtime.stage == EngineStage.STARTING) {
+                            limitsDirty = true
+                        }
+                    },
                     onRefresh = {
                         addLog("Manual server scan started")
                         regionalLatencyRefreshToken += 1
