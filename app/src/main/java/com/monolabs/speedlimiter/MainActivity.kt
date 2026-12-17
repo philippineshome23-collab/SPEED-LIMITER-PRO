@@ -459,6 +459,12 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     val running = runtime.stage == EngineStage.FORWARDING ||
         runtime.stage == EngineStage.STARTING
+    val verifiedRegionalTargets = REGIONAL_LATENCY_TARGETS.filter { it.hostname != null }
+    val publicServerTargets = remember(verifiedRegionalTargets) {
+        listOf("us", "ph-manila3", "hk", "id", "au", "jp", "de", "uk", "ca", "br")
+            .mapNotNull { id -> verifiedRegionalTargets.firstOrNull { it.id == id } }
+    }
+    val publicAccessValid = publicServerId != null && publicServerExpiryMs > System.currentTimeMillis()
     val availableRegionalTargets = listOf(CLOUDFLARE_LOS_ANGELES_TARGET, CLOUDFLARE_ULTRA_TARGET, CLOUDFLARE_EDGE_TARGET)
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val usageRows = remember(usageTotals, appLabels) { summarizeAppTraffic(usageTotals, appLabels) }

@@ -52,6 +52,10 @@ internal fun RegionalLatencyDashboardPage(
     val primaryText = if (darkMode) Color.White else Color(0xFF172126)
     val secondaryText = if (darkMode) Color(0xFFABB8BC) else Color(0xFF52636A)
     val accent = Color(0xFF00C4D8)
+    val measuredLatencies = results.values.mapNotNull { it.latencyMs }
+    val fastestLatency = measuredLatencies.minOrNull()
+    val slowestLatency = measuredLatencies.maxOrNull()
+    val ultraLatency = results["cloudflare-ultra"]?.latencyMs
     // Show only active dashboard locations with a resolved IP after the first scan.
     // Cloudflare remains available to the separate speed-test feature but is hidden here.
     val scanCompleted = results.isNotEmpty()
