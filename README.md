@@ -74,9 +74,9 @@ latency and the resolved IP are measured only after activation in IP Locations. 
 to a different catalog location on each activation, selects it in IP Locations, and displays the
 active public-access card above the circular Start button when the user returns Home.
 
-Each free activation is permanent and has no expiry. The selected public location remains saved
-until the user clears app data or chooses another free location. These are public latency-test
-endpoints, not paid VPN exit servers, and
+Each free activation lasts 30 days and expires at 11:29 PM local time on the expiry date. When the
+pass expires, its public location is removed from the available IP Location rows and the saved
+access state is cleared. These are public latency-test endpoints, not paid VPN exit servers, and
 selection does not claim to change the user's public IP or cellular signal.
 
 On app launch, MONOLABS shows a dark branded onboarding screen with the cyan-lit anime mascot,

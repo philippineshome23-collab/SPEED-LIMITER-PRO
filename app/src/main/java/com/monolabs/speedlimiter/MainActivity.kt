@@ -102,6 +102,7 @@ import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
+import java.util.Calendar
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
@@ -463,7 +464,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         listOf("us", "ph-manila3", "hk", "id", "au", "jp", "de", "uk", "ca", "br")
             .mapNotNull { id -> verifiedRegionalTargets.firstOrNull { it.id == id } }
     }
-    val publicAccessValid = publicServerId != null
+    val publicAccessValid = publicServerId != null && publicServerExpiryMs > System.currentTimeMillis()
     val availableRegionalTargets = listOf(CLOUDFLARE_LOS_ANGELES_TARGET, CLOUDFLARE_ULTRA_TARGET, CLOUDFLARE_EDGE_TARGET)
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val usageRows = remember(usageTotals, appLabels) { summarizeAppTraffic(usageTotals, appLabels) }
@@ -651,7 +652,13 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             publicServerRotation = (it + 1) % publicServerTargets.size
         }
         val target = publicServerTargets[nextIndex]
-        val expiry = Long.MAX_VALUE
+        val expiry = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 30)
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 29)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
         publicServerId = target.id
         publicServerExpiryMs = expiry
         selectedLatencyTargetId = target.id
@@ -1440,9 +1447,7 @@ private fun PublicAccessCard(
     target: RegionalLatencyTarget?,
     expiryMs: Long,
 ) {
-    val expiryText = if (expiryMs == Long.MAX_VALUE) "Permanent access" else {
-        java.text.SimpleDateFormat("MMM d, yyyy · h:mm a", Locale.US).format(java.util.Date(expiryMs))
-    }
+    val expiryText = java.text.SimpleDateFormat("MMM d, yyyy · h:mm a", Locale.US).format(java.util.Date(expiryMs))
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
             .background(Brush.horizontalGradient(listOf(Color(0xFF123F46), Color(0xFF1D252A))))
@@ -1453,9 +1458,9 @@ private fun PublicAccessCard(
         Column(modifier = Modifier.weight(1f)) {
             Text("PUBLIC ACCESS ACTIVE", color = Color(0xFF73F2FF), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
             Text(target?.let { "${it.flag} ${it.city}, ${it.country}" } ?: "Public location", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(expiryText, color = Color(0xFFB7C6C9), fontSize = 10.sp)
+            Text("Expires $expiryText", color = Color(0xFFB7C6C9), fontSize = 10.sp)
         }
-        Text("NO EXPIRY", color = Color(0xFFFFE082), fontSize = 10.sp, fontWeight = FontWeight.Black)
+        Text("30 DAYS", color = Color(0xFFFFE082), fontSize = 10.sp, fontWeight = FontWeight.Black)
     }
 }
 
@@ -1493,7 +1498,7 @@ private fun PublicServerDialog(
                         }
                     }
                 }
-                Text("Each GET FREE activation rotates to a different location with permanent access and no expiry.", color = Color(0xFFB7C6C9), fontSize = 10.sp)
+                Text("Each GET FREE activation rotates to a different location and expires after 30 days at 11:29 PM.", color = Color(0xFFB7C6C9), fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("CLOSE", color = Color.White) }
                     Box(
