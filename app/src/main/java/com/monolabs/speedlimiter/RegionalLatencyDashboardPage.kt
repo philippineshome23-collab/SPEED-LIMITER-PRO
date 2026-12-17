@@ -83,17 +83,7 @@ internal fun RegionalLatencyDashboardPage(
         orderedTargets.forEach { target ->
             val result = results[target.id]
             val latency = result?.latencyMs
-            val signalColor = when {
-                latency == null -> secondaryText
-                target.id == "sg" || target.id == "sg-leaseweb" -> when {
-                    latency < 120L -> Color(0xFF4285FF)
-                    latency < 400L -> Color(0xFF4BE0A0)
-                    else -> Color(0xFFFF5D5D)
-                }
-                latency < 80L -> Color(0xFF4285FF)
-                latency < 250L -> Color(0xFF4BE0A0)
-                else -> Color(0xFFFF5D5D)
-            }
+            val signalColor = latencySignalColor(target.id, latency, secondaryText)
             val location = if (target.city.equals(target.country, ignoreCase = true)) {
                 target.country
             } else {
@@ -199,17 +189,7 @@ internal fun RegionalLatencyDashboardPage(
 @Composable
 private fun LatencySignalBars(targetId: String, latencyMs: Long?) {
     val bars = latencyBarsForTarget(targetId, latencyMs)
-    val activeColor = when {
-        latencyMs == null -> Color(0xFF566166)
-        targetId == "sg" || targetId == "sg-leaseweb" -> when {
-            latencyMs < 120L -> Color(0xFF4285FF)
-            latencyMs < 400L -> Color(0xFF4BE0A0)
-            else -> Color(0xFFFF5D5D)
-        }
-        latencyMs < 80L -> Color(0xFF4285FF)
-        latencyMs < 250L -> Color(0xFF4BE0A0)
-        else -> Color(0xFFFF5D5D)
-    }
+    val activeColor = latencySignalColor(targetId, latencyMs, Color(0xFF566166))
     val heights = listOf(7.dp, 11.dp, 15.dp, 19.dp)
     Row(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -225,4 +205,12 @@ private fun LatencySignalBars(targetId: String, latencyMs: Long?) {
             )
         }
     }
+}
+
+private fun latencySignalColor(targetId: String, latencyMs: Long?, unavailable: Color): Color = when {
+    latencyMs == null -> unavailable
+    latencyBarsForTarget(targetId, latencyMs) >= 4 -> Color(0xFF4285FF)
+    latencyBarsForTarget(targetId, latencyMs) == 3 -> Color(0xFF4BE0A0)
+    latencyBarsForTarget(targetId, latencyMs) == 2 -> Color(0xFFFFA64D)
+    else -> Color(0xFFFF5D5D)
 }

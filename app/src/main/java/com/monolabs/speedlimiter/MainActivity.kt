@@ -296,8 +296,8 @@ private fun MonoLabsIntroScreen(onContinue: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Image(
-                painter = painterResource(R.drawable.monolabs_intro_character),
-                contentDescription = "MONOLABS logo",
+                painter = painterResource(R.drawable.monolabs_intro_duo),
+                contentDescription = "MONOLABS anime mascots",
                 modifier = Modifier.size(width = 210.dp, height = 285.dp),
                 contentScale = ContentScale.Fit,
             )
@@ -329,15 +329,6 @@ private fun MonoLabsIntroScreen(onContinue: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFF101E2D)).border(1.dp, Cyan.copy(alpha = 0.62f), RoundedCornerShape(22.dp)).padding(17.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text("FREE ALL-SERVER SPEED LIMITER PRO", color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Black, lineHeight = 20.sp)
-                    Text("POWERED BY MONOLABS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                    Text("FREE FASTER SERVERS · NO PAYMENT", color = Color(0xFF9FDFFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Text("TRIAL ACCESS — JUST FOR YOU", color = Color.White.copy(alpha = 0.82f), fontSize = 10.sp)
-                }
                 Box(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Cyan).clickable(enabled = contentVisible, onClick = onContinue).padding(vertical = 15.dp),
                     contentAlignment = Alignment.Center,
@@ -926,6 +917,19 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 )
             }
             item {
+                SlowConnectionPreset(onApply = {
+                    download = "128"
+                    upload = "128"
+                    downloadUnit = "Kb/s"
+                    uploadUnit = "Kb/s"
+                    saveLimit("download", download)
+                    saveLimit("upload", upload)
+                    saveLimit("download_unit", downloadUnit)
+                    saveLimit("upload_unit", uploadUnit)
+                    if (running) limitsDirty = true
+                })
+            }
+            item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (error != null || runtime.stage == EngineStage.ERROR) {
                         Text(
@@ -1478,23 +1482,21 @@ private fun PublicServerDialog(
                     .border(2.dp, Color(0xFF63EAF6), RoundedCornerShape(24.dp)).padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("PUBLIC SERVER", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
-                Text("HIGH-SPEED", color = Color(0xFF73F2FF), fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
-                Text("FREE ACCESS", color = Color(0xFFFFE082), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text("GET FREE selects one public latency-test target for 30 days. These targets only measure latency; they are not VPN servers and do not route your traffic. Live IP and latency appear in IP Locations after runtime probes.", color = Color(0xFFD0E5E8), fontSize = 11.sp, lineHeight = 16.sp)
+                Text("VIP ACCESS", color = Color(0xFFFFE082), fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
+                Text("30 DAYS", color = Color(0xFF73F2FF), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    targets.forEachIndexed { index, target ->
+                    targets.forEach { target ->
                         Row(
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                                 .background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("${index + 1}", color = Color(0xFF8EF7FF), fontSize = 10.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(22.dp))
-                            Text("${target.flag} ${target.city}, ${target.country}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(target.flag, fontSize = 18.sp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("${target.city}, ${target.country}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-                Text("Each GET FREE activation rotates to the next location and expires exactly 30 days after activation.", color = Color(0xFFB7C6C9), fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("CLOSE", color = Color.White) }
                     Box(
@@ -1502,7 +1504,7 @@ private fun PublicServerDialog(
                             .clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF58F1FF), Color(0xFF087985))))
                             .clickable(onClick = onGetFree).padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text("GET FREE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = .8.sp) }
+                    ) { Text("GET ACCESS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = .8.sp) }
                 }
             }
         },
@@ -1544,7 +1546,10 @@ private fun Header(
                     .clickable(onClick = onPublicServer),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("VIP", color = Color(0xFF342100), fontSize = 12.sp, fontWeight = FontWeight.Black)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text("♛", color = Color(0xFF342100), fontSize = 14.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black)
+                    Text("VIP", color = Color(0xFF342100), fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
+                }
             }
             Box {
                 Row(
@@ -2278,6 +2283,23 @@ private fun SpeedLimits(
             onValueChange = onUploadChange,
             onUnitChange = onUploadUnitChange,
         )
+    }
+}
+
+@Composable
+private fun SlowConnectionPreset(onApply: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF283337), Color(0xFF172226))))
+            .border(1.dp, Color(0xFFFFA64D), RoundedCornerShape(17.dp))
+            .clickable(onClick = onApply).padding(horizontal = 15.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("SLOW CONNECTION", color = Color(0xFFFFB45F), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
+            Text("128 Kb/s", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        Text("USE PRESET  ›", color = Color(0xFFFFB45F), fontSize = 10.sp, fontWeight = FontWeight.Black)
     }
 }
 
