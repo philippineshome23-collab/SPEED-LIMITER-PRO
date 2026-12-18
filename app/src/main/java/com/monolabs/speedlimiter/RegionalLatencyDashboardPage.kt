@@ -17,6 +17,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +48,8 @@ internal fun RegionalLatencyDashboardPage(
     darkMode: Boolean,
     onRefresh: () -> Unit,
     onToggleShowAll: () -> Unit,
+    onApplySlowConnection: () -> Unit,
+    onRequestVip: () -> Unit,
     onSelectTarget: (String) -> Unit,
 ) {
     val cardColor = if (darkMode) Color(0xFF20282C) else Color.White
@@ -51,9 +57,15 @@ internal fun RegionalLatencyDashboardPage(
     val secondaryText = if (darkMode) Color(0xFFABB8BC) else Color(0xFF52636A)
     val accent = Color(0xFF00C4D8)
     // Keep everyday nearby locations first. Advanced/global locations remain behind VIEW ALL.
+    var vipTab by remember { mutableStateOf(false) }
     val preferredIds = listOf("ph", "ph-manila", "ph-manila2")
-    val orderedTargets = preferredIds.mapNotNull { id -> targets.find { it.id == id } } +
-        targets.filterNot { it.id in preferredIds }
+    val vipIds = BONUS_LATENCY_TARGET_IDS + VIP_LATENCY_TARGET_IDS + PRO_LATENCY_TARGET_IDS + NEW_LATENCY_TARGET_IDS
+    val orderedTargets = if (vipTab) {
+        targets.filter { it.id in vipIds }
+    } else {
+        preferredIds.mapNotNull { id -> targets.find { it.id == id } } +
+            targets.filterNot { it.id in vipIds || it.id in preferredIds }
+    }
     val visibleTargets = if (showAllTargets) orderedTargets else orderedTargets.take(3)
 
     Column(
@@ -83,10 +95,21 @@ internal fun RegionalLatencyDashboardPage(
                 Text("REFRESH", color = if (isRefreshing) secondaryText else Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(cardColor)
+                .border(1.dp, Color(0xFF39464B), RoundedCornerShape(15.dp)).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            ServerTierTab("FREE SERVER", selected = !vipTab, accent = Color(0xFF59D6AA), modifier = Modifier.weight(1f)) { vipTab = false }
+            ServerTierTab("VIP", selected = vipTab, accent = Color(0xFFFFD166), modifier = Modifier.weight(1f)) { vipTab = true }
+        }
+        SlowConnectionServerCard(onClick = onApplySlowConnection)
         visibleTargets.forEach { target ->
             val result = results[target.id]
             val latency = result?.latencyMs
             val noResponse = lastUpdatedAtMs != null && result != null && latency == null
+            val isVip = target.id in vipIds
+            val isUnlocked = !isVip || target.id == freeVipTargetId
             val signalColor = when {
                 noResponse -> Color(0xFFFF5D5D)
                 latency == null -> secondaryText
@@ -114,7 +137,7 @@ internal fun RegionalLatencyDashboardPage(
                         color = if (target.id == selectedTargetId) accent else Color(0xFF39464B),
                         shape = RoundedCornerShape(19.dp),
                     )
-                    .clickable { onSelectTarget(target.id) }
+                    .clickable { if (isUnlocked) onSelectTarget(target.id) else onRequestVip() }
                     .padding(horizontal = 13.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -143,7 +166,7 @@ internal fun RegionalLatencyDashboardPage(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "IP · ${result?.ipAddress ?: "—"}",
+                        if (!isUnlocked) "VIP SERVER LOCKED" else "IP · ${result?.ipAddress ?: "—"}",
                         color = accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -159,6 +182,7 @@ internal fun RegionalLatencyDashboardPage(
                     ) {
                         Text(
                             when {
+                                !isUnlocked -> "VIP"
                                 noResponse -> "— ms"
                                 latency != null -> "$latency ms"
                                 else -> "— ms"
@@ -167,7 +191,8 @@ internal fun RegionalLatencyDashboardPage(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                         )
-                        if (noResponse) SmallFailureMark()
+                        if (!isUnlocked) Text("LOCK", color = Color(0xFFFFD166), fontSize = 9.sp, fontWeight = FontWeight.Black)
+                        else if (noResponse) SmallFailureMark()
                     }
                     Spacer(Modifier.height(4.dp))
                         LatencySignalBars(targetId = target.id, latencyMs = latency)
@@ -194,6 +219,41 @@ internal fun RegionalLatencyDashboardPage(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+@Composable
+private fun ServerTierTab(label: String, selected: Boolean, accent: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier.clip(RoundedCornerShape(11.dp)).background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent)
+            .clickable(onClick = onClick).padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (selected) accent else Color(0xFFABB8BC), fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = .7.sp)
+    }
+}
+
+@Composable
+private fun SlowConnectionServerCard(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF283337), Color(0xFF172226))))
+            .border(1.dp, Color(0xFFFFA64D), RoundedCornerShape(17.dp))
+            .clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.size(42.dp).shadow(6.dp, CircleShape).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFFFFD166), Color(0xFFE06B2D))))
+                .border(1.dp, Color(0xFFFFF0B5), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Text("S", color = Color(0xFF3A1F0A), fontSize = 22.sp, fontWeight = FontWeight.Black) }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("SLOW CONNECTION", color = Color(0xFFFFB45F), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = .7.sp)
+            Text("SERVER PRESET · MANUAL ONLY", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .6.sp)
+        }
+        Text("USE PRESET  ›", color = Color(0xFFFFB45F), fontSize = 10.sp, fontWeight = FontWeight.Black)
     }
 }
 

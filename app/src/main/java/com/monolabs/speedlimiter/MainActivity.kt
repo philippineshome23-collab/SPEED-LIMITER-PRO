@@ -377,7 +377,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         mutableStateOf(limitPreferences.getString("upload_unit", "Mb/s") ?: "Mb/s")
     }
     var slowConnectionMode by remember {
-        mutableStateOf(limitPreferences.getBoolean("slow_connection_mode", false))
+        mutableStateOf(false)
     }
     var error by remember { mutableStateOf<String?>(null) }
     var page by remember {
@@ -1100,20 +1100,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 )
             }
             MonoLabsPage.REGIONAL_LATENCY_DASHBOARD -> item {
-                SlowConnectionPreset(onApply = {
-                    slowConnectionMode = true
-                    limitPreferences.edit().putBoolean("slow_connection_mode", true).apply()
-                    download = "128"
-                    upload = "128"
-                    downloadUnit = "Kb/s"
-                    uploadUnit = "Kb/s"
-                    saveLimit("download", download)
-                    saveLimit("upload", upload)
-                    saveLimit("download_unit", downloadUnit)
-                    saveLimit("upload_unit", uploadUnit)
-                    if (running) limitsDirty = true
-                })
-                Spacer(Modifier.height(2.dp))
                 RegionalLatencyDashboardPage(
                     results = regionalLatencyResults,
                     targets = availableRegionalTargets,
@@ -1133,6 +1119,20 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                         }
                     },
                     onToggleShowAll = { showAllRegionalTargets = !showAllRegionalTargets },
+                    onApplySlowConnection = {
+                        slowConnectionMode = true
+                        limitPreferences.edit().putBoolean("slow_connection_mode", true).apply()
+                        download = "128"
+                        upload = "128"
+                        downloadUnit = "Kb/s"
+                        uploadUnit = "Kb/s"
+                        saveLimit("download", download)
+                        saveLimit("upload", upload)
+                        saveLimit("download_unit", downloadUnit)
+                        saveLimit("upload_unit", uploadUnit)
+                        if (running) limitsDirty = true
+                    },
+                    onRequestVip = { publicServerDialogVisible = true },
                     onSelectTarget = {
                         selectedLatencyTargetId = it
                         val target = availableRegionalTargets.firstOrNull { item -> item.id == it }
@@ -1662,7 +1662,7 @@ private fun PublicServerDialog(
                     .border(2.dp, Color(0xFF63EAF6), RoundedCornerShape(24.dp)).padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("VIP ACCESS", color = Color(0xFFFFE082), fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
+                Text("VIP SERVER LOCKED", color = Color(0xFFFFE082), fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
                 Text("30 DAYS", color = Color(0xFF73F2FF), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     targets.forEach { target ->
@@ -1684,7 +1684,7 @@ private fun PublicServerDialog(
                             .clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(Color(0xFF58F1FF), Color(0xFF087985))))
                             .clickable(onClick = onGetFree).padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text("GET ACCESS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = .8.sp) }
+                    ) { Text("GET FREE SERVER", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = .8.sp) }
                 }
             }
         },
