@@ -422,6 +422,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var regionalLatencyRefreshing by remember { mutableStateOf(false) }
     var regionalLatencyLastUpdatedMs by remember { mutableStateOf<Long?>(null) }
     var regionalLatencyRefreshToken by remember { mutableStateOf(0) }
+    var showAllRegionalTargets by remember { mutableStateOf(false) }
     var googlePingMessage by remember { mutableStateOf<String?>(null) }
     var selectedLatencyTargetId by remember {
         mutableStateOf(uiPreferences.getString("selected_latency_target_id", "sg") ?: "sg")
@@ -1122,6 +1123,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     googlePingMessage = googlePingMessage,
                     selectedTargetId = selectedLatencyTargetId,
                     freeVipTargetId = publicServerId.takeIf { publicAccessValid },
+                    showAllTargets = showAllRegionalTargets,
                     darkMode = darkMode,
                     onRefresh = {
                         addLog("Manual server scan started")
@@ -1130,6 +1132,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                             googlePingMessage = withContext(Dispatchers.IO) { measureGooglePingBytes() }
                         }
                     },
+                    onToggleShowAll = { showAllRegionalTargets = !showAllRegionalTargets },
                     onSelectTarget = {
                         selectedLatencyTargetId = it
                         val target = availableRegionalTargets.firstOrNull { item -> item.id == it }

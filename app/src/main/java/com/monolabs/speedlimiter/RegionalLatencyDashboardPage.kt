@@ -34,9 +34,12 @@ import androidx.compose.ui.unit.sp
 internal fun RegionalLatencyDashboardPage(
     results: Map<String, RegionalLatencyResult>,
     targets: List<RegionalLatencyTarget>,
+    newTargetIds: Set<String> = emptySet(),
     isRefreshing: Boolean,
     lastUpdatedAtMs: Long?,
+    googlePingMessage: String? = null,
     selectedTargetId: String,
+    freeVipTargetId: String? = null,
     showAllTargets: Boolean,
     darkMode: Boolean,
     onRefresh: () -> Unit,
