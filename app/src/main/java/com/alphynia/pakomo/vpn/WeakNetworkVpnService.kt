@@ -1010,6 +1010,7 @@ class WeakNetworkVpnService : android.net.VpnService() {
         getSharedPreferences(NOTIFICATION_PREFERENCES, MODE_PRIVATE)
             .getString(NOTIFICATION_LOCATION_KEY, null)
             ?.takeIf(String::isNotBlank)
+            ?.removePrefix("❌ ")
             ?: "Singapore"
 
     private fun trafficNotificationText(upload: Long, download: Long): String =
