@@ -1,6 +1,6 @@
 package com.monolabs.speedlimiter
 
-import com.monolabs.speedlimiter.R
+import com.alphynia.pakomo.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
