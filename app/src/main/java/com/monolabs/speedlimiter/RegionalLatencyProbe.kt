@@ -45,13 +45,18 @@ internal data class RegionalLatencyResult(
  */
 internal val CLOUDFLARE_ULTRA_TARGET =
     RegionalLatencyTarget("cloudflare-ultra", "Cloudflare", "Cloudflare Server", "☁️", "CLOUDFLARE-1.1.1.1", "1.1.1.1")
+internal val CLOUDFLARE_SECONDARY_TARGET =
+    RegionalLatencyTarget("cloudflare-secondary", "Cloudflare", "Cloudflare Anycast 1.0.0.1", "☁️", "CLOUDFLARE-1.0.0.1", "1.0.0.1")
 internal val CLOUDFLARE_EDGE_TARGET =
-    RegionalLatencyTarget("cloudflare-edge", "Global", "Cloudflare Edge", "M", "CLOUDFLARE-EDGE", "www.cloudflare.com")
+    RegionalLatencyTarget("cloudflare-edge", "Global", "Cloudflare Edge", "M", "CLOUDFLARE-EDGE", "one.one.one.one")
 internal val CLOUDFLARE_LOS_ANGELES_TARGET =
     RegionalLatencyTarget("cloudflare-los-angeles", "Cloudflare", "America/Los_Angeles (PST)", "M", "CLOUDFLARE-LAX-PST", "103.21.244.0")
 
 private val VERIFIED_LATENCY_TARGETS = listOf(
     CLOUDFLARE_ULTRA_TARGET.copy(city = "Ultra Speed · Anycast"),
+    CLOUDFLARE_SECONDARY_TARGET.copy(city = "Ultra Speed · Anycast Backup"),
+    CLOUDFLARE_EDGE_TARGET,
+    CLOUDFLARE_LOS_ANGELES_TARGET,
     RegionalLatencyTarget("ph-publicdns", "Philippines", "Muntinlupa City · Public DNS", "🇵🇭", "PUBLIC-DNS.INFO-PH", "180.193.183.230", port = DNS_PORT),
     RegionalLatencyTarget("us", "United States", "N. Virginia", "🇺🇸", "us-east-1", "s3.us-east-1.amazonaws.com"),
     RegionalLatencyTarget("ph", "Philippines", "Makati", "🇵🇭", "PH-Makati", "speedtest.globe.com.ph.prod.hosts.ooklaserver.net", port = 8080),

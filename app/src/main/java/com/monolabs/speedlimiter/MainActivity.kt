@@ -430,7 +430,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var publicServerRotation by remember { mutableStateOf(uiPreferences.getInt("public_server_rotation", 0)) }
     var publicAccessClockMs by remember { mutableStateOf(System.currentTimeMillis()) }
     var selectedDnsProfile by remember {
-        mutableStateOf(uiPreferences.getString("dns_profile", "public-dns") ?: "public-dns")
+        // AdGuard is the safe default so a fresh install filters known ad/banner domains
+        // across the global VPN capture. Users can still choose another resolver in Settings.
+        mutableStateOf(uiPreferences.getString("dns_profile", "adguard") ?: "adguard")
     }
     var guardianWebsites by remember { mutableStateOf(readStringList(uiPreferences, "guardian_websites")) }
     var guardianBlockedPackages by remember { mutableStateOf(readStringSet(uiPreferences, "guardian_blocked_packages")) }
@@ -695,8 +697,15 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         val guardianAppMode = guardianApps.isNotEmpty()
         val vpnScope = if (guardianAppMode) TargetScope.APPLICATIONS else TargetScope.GLOBAL
         val deadServer = guardianAppMode
-        val dnsProfile = selectedDnsProfile
+        val dnsProfile = selectedDnsProfile.ifBlank { "adguard" }
         addLog("Connecting. $networkStatus")
+        addLog(
+            if (dnsProfile == "adguard" || dnsProfile == "adguard-family") {
+                "All-app ad/banner filtering enabled via ${MonolabsDnsServers.profile(dnsProfile).label}."
+            } else {
+                "DNS filtering profile: ${MonolabsDnsServers.profile(dnsProfile).label}."
+            },
+        )
         val guardianFaults = if (guardianSites.isEmpty()) {
             SpecialFaultConfig()
         } else {
@@ -779,7 +788,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             ),
         )
         val deadServer = guardianAppMode
-        val dnsProfile = selectedDnsProfile
+        val dnsProfile = selectedDnsProfile.ifBlank { "adguard" }
         pendingConfigId = VpnServiceController.update(
             context = context,
             scope = if (guardianAppMode) TargetScope.APPLICATIONS else TargetScope.GLOBAL,
@@ -1207,7 +1216,7 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                         uiPreferences.edit().clear().apply()
                         publicServerId = null
                         publicServerExpiryMs = 0L
-                        selectedDnsProfile = "public-dns"
+                        selectedDnsProfile = "adguard"
                         guardianWebsites = emptyList()
                         guardianBlockedPackages = emptySet()
                         guardianBlockTheme = "white"
