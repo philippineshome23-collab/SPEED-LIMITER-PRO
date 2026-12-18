@@ -43,15 +43,15 @@ class RegionalLatencyProbeTest {
     }
 
     @Test
-    fun dashboardWaitsTwoSecondsBetweenCompletedRefreshes() {
-        assertEquals(15_000L, REGIONAL_LATENCY_AUTO_REFRESH_MS)
+    fun dashboardUsesThirtySecondRefreshCadence() {
+        assertEquals(30_000L, REGIONAL_LATENCY_AUTO_REFRESH_MS)
     }
 
     @Test
     fun dashboardCatalogContainsExpandedPublicLatencyLocations() {
-        assertEquals(160, REGIONAL_LATENCY_TARGETS.count { it.hostname != null })
+        assertEquals(164, REGIONAL_LATENCY_TARGETS.count { it.hostname != null })
         assertEquals(REGIONAL_LATENCY_TARGETS.size, REGIONAL_LATENCY_TARGETS.map { it.regionCode }.toSet().size)
-        assertEquals(160, REGIONAL_LATENCY_TARGETS.mapNotNull { it.hostname }.toSet().size)
+        assertEquals(164, REGIONAL_LATENCY_TARGETS.mapNotNull { it.hostname }.toSet().size)
         assertTrue(REGIONAL_LATENCY_TARGETS.map { it.flag }.toSet().size >= 252)
         assertTrue(REGIONAL_LATENCY_TARGETS.all { it.country.isNotBlank() && it.city.isNotBlank() && it.flag.isNotBlank() })
         assertTrue(REGIONAL_LATENCY_TARGETS.any { it.id == "country-EU" && it.flag == "🇪🇺" })
@@ -76,6 +76,8 @@ class RegionalLatencyProbeTest {
         val ultra = REGIONAL_LATENCY_TARGETS.single { it.id == "cloudflare-ultra" }
         assertEquals("Ultra Speed · Anycast", ultra.city)
         assertEquals("1.1.1.1", ultra.hostname)
+        assertEquals("8.8.8.8", REGIONAL_LATENCY_TARGETS.single { it.id == "global-google-dns" }.hostname)
+        assertEquals("9.9.9.9", REGIONAL_LATENCY_TARGETS.single { it.id == "global-quad9-dns" }.hostname)
     }
 
     @Test

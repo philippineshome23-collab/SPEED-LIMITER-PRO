@@ -57,6 +57,10 @@ private val VERIFIED_LATENCY_TARGETS = listOf(
     CLOUDFLARE_SECONDARY_TARGET.copy(city = "Ultra Speed · Anycast Backup"),
     CLOUDFLARE_EDGE_TARGET,
     CLOUDFLARE_LOS_ANGELES_TARGET,
+    RegionalLatencyTarget("global-google-dns", "Global", "Google Public DNS", "G", "GOOGLE-DNS-8.8.8.8", "8.8.8.8", port = DNS_PORT),
+    RegionalLatencyTarget("global-quad9-dns", "Global", "Quad9 Secure DNS", "Q", "QUAD9-DNS-9.9.9.9", "9.9.9.9", port = DNS_PORT),
+    RegionalLatencyTarget("global-adguard-dns", "Global", "AdGuard DNS", "A", "ADGUARD-DNS-94.140.14.14", "94.140.14.14", port = DNS_PORT),
+    RegionalLatencyTarget("global-opendns", "Global", "OpenDNS", "O", "OPENDNS-208.67.222.222", "208.67.222.222", port = DNS_PORT),
     RegionalLatencyTarget("ph-publicdns", "Philippines", "Muntinlupa City · Public DNS", "🇵🇭", "PUBLIC-DNS.INFO-PH", "180.193.183.230", port = DNS_PORT),
     RegionalLatencyTarget("us", "United States", "N. Virginia", "🇺🇸", "us-east-1", "s3.us-east-1.amazonaws.com"),
     RegionalLatencyTarget("ph", "Philippines", "Makati", "🇵🇭", "PH-Makati", "speedtest.globe.com.ph.prod.hosts.ooklaserver.net", port = 8080),
@@ -521,7 +525,9 @@ internal val VIP_LATENCY_TARGET_IDS = setOf("hk", "my", "id", "kr", "gt-ookla", 
 internal val PRO_LATENCY_TARGET_IDS = setOf("za", "inh", "nz", "tw", "bo-ookla", "ps-ookla", "sa-ookla", "pk-ookla")
 internal val NEW_LATENCY_TARGET_IDS = setOf("ph-manila3", "sg-leaseweb", "usny-leaseweb", "jp-leaseweb", "au-leaseweb")
 // The dashboard contains over 150 endpoints; live scans repeat at a measured, resource-conscious interval.
-internal const val REGIONAL_LATENCY_AUTO_REFRESH_MS = 15_000L
+// A 30-second cadence keeps the dashboard current without repeatedly waking the radio or
+// overloading public probe endpoints while the user is watching the live list.
+internal const val REGIONAL_LATENCY_AUTO_REFRESH_MS = 30_000L
 internal const val HIGH_SPEED_LATENCY_THRESHOLD_MS = 150L
 private const val SINGAPORE_BLUE_LATENCY_MS = 120L
 private const val SINGAPORE_GREEN_LATENCY_MS = 240L

@@ -81,7 +81,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -1487,8 +1486,6 @@ private fun SettingsPage(
             ParentalGuardianPage(
                 websites = guardianWebsites,
                 blockedPackages = guardianBlockedPackages,
-                blockTheme = guardianBlockTheme,
-                blockMessage = guardianBlockMessage,
                 installedApps = installedApps,
                 onSave = onGuardianChanged,
             )
@@ -1511,8 +1508,6 @@ private fun SettingsPage(
 private fun ParentalGuardianPage(
     websites: List<String>,
     blockedPackages: Set<String>,
-    blockTheme: String,
-    blockMessage: String,
     installedApps: List<InstalledApp>,
     onSave: (List<String>, Set<String>, String, String) -> Unit,
 ) {
@@ -1520,8 +1515,6 @@ private fun ParentalGuardianPage(
     var appSearch by remember { mutableStateOf("") }
     var pendingWebsites by remember(websites) { mutableStateOf(websites) }
     var pendingPackages by remember(blockedPackages) { mutableStateOf(blockedPackages) }
-    var pendingTheme by remember(blockTheme) { mutableStateOf(blockTheme) }
-    var pendingMessage by remember(blockMessage) { mutableStateOf(blockMessage) }
     val visibleApps = installedApps
         .filter { appSearch.isBlank() || it.label.contains(appSearch, true) || it.packageName.contains(appSearch, true) }
         .take(30)
@@ -1580,30 +1573,20 @@ private fun ParentalGuardianPage(
                 }) { Text(if (blocked) "UNBLOCK" else "BLOCK", color = if (blocked) Color(0xFFFF9A9A) else Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
             }
         }
-        Text("BLOCKED PAGE CUSTOMIZE", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Black)
-        Text("404-style preview for blocked websites and apps. HTTPS pages cannot be replaced inside another app without unsafe certificate interception.", color = SecondaryText, fontSize = 10.sp)
-        OutlinedTextField(value = pendingMessage, onValueChange = { pendingMessage = it }, modifier = Modifier.fillMaxWidth(), label = { Text("404 MESSAGE") }, singleLine = true)
-        listOf("white" to "White background / black text", "black" to "Black background / white text", "blue" to "Blue background / white text").forEach { (id, label) ->
-            SettingsChoiceRow(label, "Blocked page theme", pendingTheme == id) { pendingTheme = id }
-        }
-        val previewBackground = when (pendingTheme) {
-            "black" -> Color(0xFF080B0D)
-            "blue" -> Color(0xFF0D2D55)
-            else -> Color.White
-        }
-        val previewText = if (pendingTheme == "white") Color(0xFF182126) else Color.White
+        Text("BLOCKED PAGE", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Black)
+        Text("Blocked websites and apps use the fixed local state below. HTTPS content is blocked safely at the VPN layer without certificate interception.", color = SecondaryText, fontSize = 10.sp)
         Column(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(previewBackground)
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)
                 .border(1.dp, Cyan.copy(alpha = 0.7f), RoundedCornerShape(18.dp)).padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Text("404", color = Cyan, fontSize = 38.sp, fontWeight = FontWeight.Black)
-            Text(pendingMessage.ifBlank { "404 NOT FOUND" }.uppercase(), color = previewText, fontSize = 15.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-            Text("MONOLABS · PARENTAL GUARDIAN", color = previewText.copy(alpha = 0.62f), fontSize = 8.sp, letterSpacing = 1.sp)
+            Text("404 NOT FOUND", color = Color(0xFF182126), fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Text("MONOLABS · PARENTAL GUARDIAN", color = Color(0xFF182126).copy(alpha = 0.62f), fontSize = 8.sp, letterSpacing = 1.sp)
         }
         SettingsSaveButton(label = "SAVE") {
-            onSave(pendingWebsites, pendingPackages, pendingTheme, pendingMessage.ifBlank { "404 NOT FOUND" })
+            onSave(pendingWebsites, pendingPackages, "white", "404 NOT FOUND")
         }
     }
 }
