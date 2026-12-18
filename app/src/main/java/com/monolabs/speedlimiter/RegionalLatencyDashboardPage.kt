@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,6 +111,8 @@ internal fun RegionalLatencyDashboardPage(
             val noResponse = lastUpdatedAtMs != null && result != null && latency == null
             val isVip = target.id in vipIds
             val isUnlocked = !isVip || target.id == freeVipTargetId
+            val usesGeneratedLogo = target.id.startsWith("cloudflare-") || target.id.startsWith("global-")
+            val hideIp = target.id.startsWith("cloudflare-")
             val signalColor = when {
                 noResponse -> Color(0xFFFF5D5D)
                 latency == null -> secondaryText
@@ -150,7 +153,15 @@ internal fun RegionalLatencyDashboardPage(
                         .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(target.flag, fontSize = 25.sp)
+                    if (usesGeneratedLogo) {
+                        androidx.compose.foundation.Image(
+                            painter = painterResource(R.drawable.monolabs_server_logo),
+                            contentDescription = "MONOLABS server logo",
+                            modifier = Modifier.size(34.dp),
+                        )
+                    } else {
+                        Text(target.flag, fontSize = 25.sp)
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(
@@ -166,7 +177,11 @@ internal fun RegionalLatencyDashboardPage(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        if (!isUnlocked) "VIP SERVER LOCKED" else "IP · ${result?.ipAddress ?: "—"}",
+                        when {
+                            !isUnlocked -> "VIP SERVER LOCKED"
+                            hideIp -> "CLOUDFLARE SERVER"
+                            else -> "IP · ${result?.ipAddress ?: "—"}"
+                        },
                         color = accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
