@@ -59,9 +59,7 @@ internal fun RegionalLatencyDashboardPage(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("${orderedTargets.size} LOCATIONS", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
+            Spacer(Modifier.weight(1f))
             Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))

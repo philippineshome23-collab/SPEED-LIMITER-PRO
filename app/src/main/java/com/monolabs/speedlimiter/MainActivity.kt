@@ -376,6 +376,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
     var uploadUnit by remember {
         mutableStateOf(limitPreferences.getString("upload_unit", "Mb/s") ?: "Mb/s")
     }
+    var slowConnectionMode by remember {
+        mutableStateOf(limitPreferences.getBoolean("slow_connection_mode", false))
+    }
     var error by remember { mutableStateOf<String?>(null) }
     var page by remember {
         mutableStateOf(
@@ -681,7 +684,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
 
     fun startVpn() {
         val downloadKbps = speedLimitKbps(download, downloadUnit)
+            ?.coerceAtMost(if (slowConnectionMode) 128 else Int.MAX_VALUE)
         val uploadKbps = speedLimitKbps(upload, uploadUnit)
+            ?.coerceAtMost(if (slowConnectionMode) 128 else Int.MAX_VALUE)
         if (downloadKbps == null || uploadKbps == null) {
             error = "Enter download and upload limits greater than zero."
             addLog(error.orEmpty())
@@ -759,7 +764,9 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
         if (runtime.stage != EngineStage.FORWARDING || !limitsDirty) return@LaunchedEffect
         delay(300)
         val downloadKbps = speedLimitKbps(download, downloadUnit)
+            ?.coerceAtMost(if (slowConnectionMode) 128 else Int.MAX_VALUE)
         val uploadKbps = speedLimitKbps(upload, uploadUnit)
+            ?.coerceAtMost(if (slowConnectionMode) 128 else Int.MAX_VALUE)
         if (downloadKbps == null || uploadKbps == null) {
             error = "Enter positive download and upload limits. The last valid limits remain active."
             limitsDirty = false
@@ -1093,6 +1100,8 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
             }
             MonoLabsPage.REGIONAL_LATENCY_DASHBOARD -> item {
                 SlowConnectionPreset(onApply = {
+                    slowConnectionMode = true
+                    limitPreferences.edit().putBoolean("slow_connection_mode", true).apply()
                     download = "128"
                     upload = "128"
                     downloadUnit = "Kb/s"
@@ -1103,13 +1112,6 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                     saveLimit("upload_unit", uploadUnit)
                     if (running) limitsDirty = true
                 })
-                if (publicAccessValid) {
-                    Spacer(Modifier.height(2.dp))
-                    PublicAccessCard(
-                        target = publicServerTargets.firstOrNull { it.id == publicServerId },
-                        expiryMs = publicServerExpiryMs,
-                    )
-                }
                 Spacer(Modifier.height(2.dp))
                 RegionalLatencyDashboardPage(
                     results = regionalLatencyResults,
@@ -1637,28 +1639,6 @@ private fun SettingsSaveButton(label: String = "SAVE", onClick: () -> Unit) {
             .clickable(onClick = onClick).padding(vertical = 13.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 1.sp) }
-}
-
-@Composable
-private fun PublicAccessCard(
-    target: RegionalLatencyTarget?,
-    expiryMs: Long,
-) {
-    val expiryText = java.text.SimpleDateFormat("MMM d, yyyy · h:mm a", Locale.US).format(java.util.Date(expiryMs))
-    Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF123F46), Color(0xFF1D252A))))
-            .border(1.dp, Color(0xFF3BD8E5), RoundedCornerShape(15.dp)).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("PUBLIC ACCESS ACTIVE", color = Color(0xFF73F2FF), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-            Text(target?.let { "${it.flag} ${it.city}, ${it.country}" } ?: "Public location", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text("Expires $expiryText", color = Color(0xFFB7C6C9), fontSize = 10.sp)
-        }
-        Text("30 DAYS", color = Color(0xFFFFE082), fontSize = 10.sp, fontWeight = FontWeight.Black)
-    }
 }
 
 @Composable
@@ -2492,9 +2472,18 @@ private fun SlowConnectionPreset(onApply: () -> Unit) {
             .clickable(onClick = onApply).padding(horizontal = 15.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            modifier = Modifier.size(42.dp).shadow(6.dp, CircleShape).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFFFFD166), Color(0xFFE06B2D))))
+                .border(1.dp, Color(0xFFFFF0B5), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("S", color = Color(0xFF3A1F0A), fontSize = 22.sp, fontWeight = FontWeight.Black)
+        }
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("SLOW CONNECTION", color = Color(0xFFFFB45F), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
-            Text("128 Kb/s", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("FIXED SERVER MODE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
         }
         Text("USE PRESET  ›", color = Color(0xFFFFB45F), fontSize = 10.sp, fontWeight = FontWeight.Black)
     }
