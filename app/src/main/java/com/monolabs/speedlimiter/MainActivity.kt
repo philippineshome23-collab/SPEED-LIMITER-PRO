@@ -962,31 +962,12 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 )
             }
             item {
-                SlowConnectionPreset(onApply = {
-                    download = "128"
-                    upload = "128"
-                    downloadUnit = "Kb/s"
-                    uploadUnit = "Kb/s"
-                    saveLimit("download", download)
-                    saveLimit("upload", upload)
-                    saveLimit("download_unit", downloadUnit)
-                    saveLimit("upload_unit", uploadUnit)
-                    if (running) limitsDirty = true
-                })
-            }
-            item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (error != null || runtime.stage == EngineStage.ERROR) {
                         Text(
                             error ?: runtime.message.orEmpty(),
                             color = Color(0xFFFF7777),
                             fontSize = 13.sp,
-                        )
-                    }
-                    if (publicAccessValid) {
-                        PublicAccessCard(
-                            target = publicServerTargets.firstOrNull { it.id == publicServerId },
-                            expiryMs = publicServerExpiryMs,
                         )
                     }
                     Box(
@@ -1112,6 +1093,25 @@ private fun MonoLabsScreen(activity: ComponentActivity) {
                 )
             }
             MonoLabsPage.REGIONAL_LATENCY_DASHBOARD -> item {
+                SlowConnectionPreset(onApply = {
+                    download = "128"
+                    upload = "128"
+                    downloadUnit = "Kb/s"
+                    uploadUnit = "Kb/s"
+                    saveLimit("download", download)
+                    saveLimit("upload", upload)
+                    saveLimit("download_unit", downloadUnit)
+                    saveLimit("upload_unit", uploadUnit)
+                    if (running) limitsDirty = true
+                })
+                if (publicAccessValid) {
+                    Spacer(Modifier.height(2.dp))
+                    PublicAccessCard(
+                        target = publicServerTargets.firstOrNull { it.id == publicServerId },
+                        expiryMs = publicServerExpiryMs,
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
                 RegionalLatencyDashboardPage(
                     results = regionalLatencyResults,
                     targets = availableRegionalTargets,
@@ -1581,10 +1581,26 @@ private fun ParentalGuardianPage(
             }
         }
         Text("BLOCKED PAGE CUSTOMIZE", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Black)
-        Text("Blocked websites show a local failed-connection page when supported by the destination. HTTPS pages cannot be replaced without certificate interception.", color = SecondaryText, fontSize = 10.sp)
+        Text("404-style preview for blocked websites and apps. HTTPS pages cannot be replaced inside another app without unsafe certificate interception.", color = SecondaryText, fontSize = 10.sp)
         OutlinedTextField(value = pendingMessage, onValueChange = { pendingMessage = it }, modifier = Modifier.fillMaxWidth(), label = { Text("404 MESSAGE") }, singleLine = true)
         listOf("white" to "White background / black text", "black" to "Black background / white text", "blue" to "Blue background / white text").forEach { (id, label) ->
             SettingsChoiceRow(label, "Blocked page theme", pendingTheme == id) { pendingTheme = id }
+        }
+        val previewBackground = when (pendingTheme) {
+            "black" -> Color(0xFF080B0D)
+            "blue" -> Color(0xFF0D2D55)
+            else -> Color.White
+        }
+        val previewText = if (pendingTheme == "white") Color(0xFF182126) else Color.White
+        Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(previewBackground)
+                .border(1.dp, Cyan.copy(alpha = 0.7f), RoundedCornerShape(18.dp)).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text("404", color = Cyan, fontSize = 38.sp, fontWeight = FontWeight.Black)
+            Text(pendingMessage.ifBlank { "404 NOT FOUND" }.uppercase(), color = previewText, fontSize = 15.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+            Text("MONOLABS · PARENTAL GUARDIAN", color = previewText.copy(alpha = 0.62f), fontSize = 8.sp, letterSpacing = 1.sp)
         }
         SettingsSaveButton(label = "SAVE") {
             onSave(pendingWebsites, pendingPackages, pendingTheme, pendingMessage.ifBlank { "404 NOT FOUND" })

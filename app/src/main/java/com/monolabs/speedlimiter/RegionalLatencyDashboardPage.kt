@@ -61,7 +61,6 @@ internal fun RegionalLatencyDashboardPage(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("${orderedTargets.size} LOCATIONS", color = primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("LIVE MEASUREMENTS · AUTO-REFRESH 15s", color = secondaryText, fontSize = 9.sp)
             }
             Row(
                     modifier = Modifier
@@ -105,16 +104,33 @@ internal fun RegionalLatencyDashboardPage(
                     .padding(horizontal = 13.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(50.dp)
-                        .shadow(5.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Color(0xFF3B555B), Color(0xFF111A1D))))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(target.flag, fontSize = 25.sp)
+                if (target.id == "cloudflare-ultra") {
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .shadow(8.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFF58F1FF), Color(0xFF1768D8), Color(0xFF10263F))))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("☁", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, lineHeight = 21.sp)
+                            Text("1.1", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .shadow(5.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFF3B555B), Color(0xFF111A1D))))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(target.flag, fontSize = 25.sp)
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(
@@ -133,7 +149,7 @@ internal fun RegionalLatencyDashboardPage(
                         Text("VIP ACCESS", color = Color(0xFFFFD166), fontSize = 9.sp, fontWeight = FontWeight.Black)
                     }
                     if (target.id == "cloudflare-ultra") {
-                        Text("ULTRA SPEED · LATENCY TEST ONLY", color = Color(0xFF77E9F0), fontSize = 8.sp, fontWeight = FontWeight.Black)
+                        Text("ULTRA SPEED · CLOUDFLARE ANYCAST", color = Color(0xFF77E9F0), fontSize = 8.sp, fontWeight = FontWeight.Black)
                     }
                     if (target.id in newTargetIds) {
                         Text("NEW SERVER", color = Color(0xFF59D6AA), fontSize = 9.sp, fontWeight = FontWeight.Black)
