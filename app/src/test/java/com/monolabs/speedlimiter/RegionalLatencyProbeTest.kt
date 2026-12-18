@@ -44,21 +44,21 @@ class RegionalLatencyProbeTest {
 
     @Test
     fun dashboardWaitsTwoSecondsBetweenCompletedRefreshes() {
-        assertEquals(2_000L, REGIONAL_LATENCY_AUTO_REFRESH_MS)
+        assertEquals(30_000L, REGIONAL_LATENCY_AUTO_REFRESH_MS)
     }
 
     @Test
     fun dashboardCatalogContainsExpandedPublicLatencyLocations() {
-        assertEquals(83, REGIONAL_LATENCY_TARGETS.size)
-        assertEquals(83, REGIONAL_LATENCY_TARGETS.map { it.regionCode }.toSet().size)
-        assertEquals(83, REGIONAL_LATENCY_TARGETS.map { it.hostname }.toSet().size)
+        assertEquals(417, REGIONAL_LATENCY_TARGETS.size)
+        assertEquals(417, REGIONAL_LATENCY_TARGETS.map { it.regionCode }.toSet().size)
+        assertEquals(417, REGIONAL_LATENCY_TARGETS.map { it.hostname }.toSet().size)
         assertTrue(REGIONAL_LATENCY_TARGETS.all { it.country.isNotBlank() && it.city.isNotBlank() && it.flag.isNotBlank() })
         val philippines = REGIONAL_LATENCY_TARGETS.single { it.id == "ph" }
         assertEquals("Makati", philippines.city)
         assertEquals("🇵🇭", philippines.flag)
         assertEquals(8080, philippines.port)
         val newTargets = REGIONAL_LATENCY_TARGETS.filter { it.id.endsWith("-ookla") }
-        assertEquals(8, newTargets.size)
+        assertEquals(11, newTargets.size)
         assertTrue(newTargets.all { it.port == 8080 })
         assertEquals(4, newTargets.count { it.id in VIP_LATENCY_TARGET_IDS })
         assertEquals(4, newTargets.count { it.id in PRO_LATENCY_TARGET_IDS })
